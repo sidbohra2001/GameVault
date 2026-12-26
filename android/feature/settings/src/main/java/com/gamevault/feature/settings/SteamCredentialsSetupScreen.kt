@@ -170,7 +170,7 @@ fun SteamCredentialsSetupScreen(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    "Requires a non-limited Steam account with Public profile & Game details.",
+                                    "Requires a non-limited Steam account (at least $5 USD or equivalent spent/added to Steam Wallet — required by Valve to register an API key) with Public profile & Game details.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )

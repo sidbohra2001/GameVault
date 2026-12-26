@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -107,7 +109,8 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
     priceMap: Map<String, GamePriceInfo?> = emptyMap(),
     currencyRate: CurrencyRate = CurrencyRate(),
-    steamOwnedKeys: Set<String> = emptySet()
+    steamOwnedKeys: Set<String> = emptySet(),
+    gridState: LazyGridState = rememberLazyGridState()
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
 
@@ -185,30 +188,6 @@ fun SearchScreen(
                 }
             }
 
-            // Recent searches
-            if (state.query.isBlank() && state.recentSearches.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(state.recentSearches, key = { it }) { term ->
-                        InputChip(
-                            selected = false,
-                            onClick = { onSelectRecent(term) },
-                            label = { Text(term) },
-                            leadingIcon = {
-                                Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            trailingIcon = {
-                                IconButton(
-                                    onClick = { onDeleteRecent(term) },
-                                    modifier = Modifier.size(18.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Remove", modifier = Modifier.size(14.dp))
-                                }
-                            }
-                        )
-                    }
-                }
-            }
-
             // Active filter summary chips
             if (state.activeFilterCount > 0) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -270,6 +249,7 @@ fun SearchScreen(
         }
 
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Adaptive(minSize = 152.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,11 +101,12 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
     priceMap: Map<String, GamePriceInfo?> = emptyMap(),
     currencyRate: CurrencyRate = CurrencyRate(),
-    steamOwnedKeys: Set<String> = emptySet()
+    steamOwnedKeys: Set<String> = emptySet(),
+    gridState: LazyGridState = rememberLazyGridState()
 ) {
     var activeFilter by remember { mutableStateOf<LibraryFilter>(LibraryFilter.AllSaved) }
-    var searchQuery by remember { mutableStateOf("") }
-    var sort by remember { mutableStateOf(LibrarySort.RECENT) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(LibrarySort.RECENT) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showManageSheet by remember { mutableStateOf(false) }
@@ -297,6 +301,7 @@ fun LibraryScreen(
         }
 
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Adaptive(minSize = 152.dp),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -36,6 +36,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -199,10 +203,25 @@ private fun GameVaultRoot(
     widthSizeClass: WindowWidthSizeClass
 ) {
     var activeTab by rememberSaveable { mutableStateOf(TopTab.HOME) }
+    // Hoisted scroll states preserve exact scroll positions across opening games & switching tabs
+    val homeListState = rememberLazyListState()
+    val sectionGridState = rememberLazyGridState()
+    val searchGridState = rememberLazyGridState()
+    val libraryGridState = rememberLazyGridState()
+    val accountsGridState = rememberLazyGridState()
+    val settingsListState = rememberLazyListState()
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val homeState by viewModel.homeState.collectAsStateWithLifecycle()
     val sectionState by viewModel.sectionState.collectAsStateWithLifecycle()
+    var lastSectionName by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(sectionState?.section) {
+        val name = sectionState?.section?.name
+        if (name != null && name != lastSectionName) {
+            sectionGridState.scrollToItem(0)
+        }
+        lastSectionName = name
+    }
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val detailState by viewModel.detailState.collectAsStateWithLifecycle()
     val selectedGameId by viewModel.selectedGameId.collectAsStateWithLifecycle()
@@ -226,6 +245,9 @@ private fun GameVaultRoot(
     val needsSetupPrompt = !hasCredentials
 
     if (needsSetupPrompt || showCredentialEditor) {
+        BackHandler(enabled = showCredentialEditor && !needsSetupPrompt) {
+            viewModel.closeCredentialEditor()
+        }
         AmbientGlassBackdrop {
             Scaffold(containerColor = Color.Transparent) { setupPadding ->
                 TwitchCredentialsSetupScreen(
@@ -242,6 +264,9 @@ private fun GameVaultRoot(
     }
 
     if (showSteamSetup) {
+        BackHandler {
+            viewModel.closeSteamSetup()
+        }
         AmbientGlassBackdrop {
             Scaffold(containerColor = Color.Transparent) { setupPadding ->
                 SteamCredentialsSetupScreen(
@@ -354,6 +379,12 @@ private fun GameVaultRoot(
                                 onOpenSettings = {
                                     activeTab = TopTab.SETTINGS
                                 },
+                                homeListState = homeListState,
+                                sectionGridState = sectionGridState,
+                                searchGridState = searchGridState,
+                                libraryGridState = libraryGridState,
+                                accountsGridState = accountsGridState,
+                                settingsListState = settingsListState,
                                 viewModel = viewModel
                             )
                         }
@@ -444,6 +475,12 @@ private fun GameVaultRoot(
                             onOpenSettings = {
                                 activeTab = TopTab.SETTINGS
                             },
+                            homeListState = homeListState,
+                            sectionGridState = sectionGridState,
+                            searchGridState = searchGridState,
+                            libraryGridState = libraryGridState,
+                            accountsGridState = accountsGridState,
+                            settingsListState = settingsListState,
                             viewModel = viewModel,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -683,6 +720,12 @@ private fun PrimaryTabContent(
     onNavigateExplore: () -> Unit,
     onOpenSteamLogin: () -> Unit,
     onOpenSettings: () -> Unit,
+    homeListState: LazyListState,
+    sectionGridState: LazyGridState,
+    searchGridState: LazyGridState,
+    libraryGridState: LazyGridState,
+    accountsGridState: LazyGridState,
+    settingsListState: LazyListState,
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
@@ -702,6 +745,7 @@ private fun PrimaryTabContent(
                     onGameClick = { viewModel.openGameDetail(it.id) },
                     onToggleFavorite = viewModel::toggleFavorite,
                     onOpenLists = viewModel::openListsSheet,
+                    gridState = sectionGridState,
                     modifier = modifier
                 )
             } else {
@@ -713,6 +757,7 @@ private fun PrimaryTabContent(
                     priceMap = priceMap,
                     currencyRate = currencyRate,
                     steamOwnedKeys = steamOwnedKeys,
+                    listState = homeListState,
                     onRefresh = { viewModel.loadHome(isRefresh = true) },
                     onOpenSearch = onNavigateExplore,
                     onSeeAll = viewModel::openDiscoverSection,
@@ -731,6 +776,7 @@ private fun PrimaryTabContent(
             priceMap = priceMap,
             currencyRate = currencyRate,
             steamOwnedKeys = steamOwnedKeys,
+            gridState = searchGridState,
             onQueryChange = viewModel::onSearchQueryChange,
             onApplyFilters = viewModel::applyFilters,
             onClearFilters = viewModel::clearFilters,
@@ -750,6 +796,7 @@ private fun PrimaryTabContent(
             priceMap = priceMap,
             currencyRate = currencyRate,
             steamOwnedKeys = steamOwnedKeys,
+            gridState = libraryGridState,
             onGameClick = { viewModel.openGameDetail(it.id) },
             onToggleFavorite = viewModel::toggleFavorite,
             onOpenLists = viewModel::openListsSheet,
@@ -786,6 +833,7 @@ private fun PrimaryTabContent(
                 onOpenSteamLogin = onOpenSteamLogin,
                 onSyncSteam = viewModel::syncSteamLibrary,
                 onOpenSettings = onOpenSettings,
+                gridState = accountsGridState,
                 modifier = modifier
             )
         }
@@ -796,6 +844,7 @@ private fun PrimaryTabContent(
             healthState = healthState,
             hasStoredCredentials = hasStoredCredentials,
             steamState = steamState,
+            listState = settingsListState,
             onOpenSteamSetup = viewModel::openSteamSetup,
             onSyncSteam = viewModel::syncSteamLibrary,
             onLogoutSteam = viewModel::logoutSteam,

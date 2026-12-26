@@ -239,7 +239,7 @@ fun TwitchCredentialsSetupScreen(
                         )
                         StepRow("1", "Sign in to Twitch & turn ON Two-Factor Authentication (2FA) in Security Settings (Twitch requires it for developer apps).")
                         StepRow("2", "Open the Twitch Developer Console below and click \"Register Your Application\".")
-                        StepRow("3", "Fill in Name (any unique name, e.g. GameVault-YourName), OAuth Redirect URL: https://localhost, Category: Application Integration → click Create.")
+                        StepRow("3", "Fill in Name — must be GLOBALLY UNIQUE across all of Twitch (if \"Client name already exists\", add your username or random digits, e.g. GameVault-YourName-2026), OAuth Redirect URL: https://localhost, Category: Application Integration → click Create.")
                         StepRow("4", "Click Manage next to your new app, copy the Client ID, then click New Secret and copy the Client Secret right away.")
                         StepRow("5", "Paste both into the masked boxes below and tap Save & Continue once the 10-second reading timer finishes.")
 
