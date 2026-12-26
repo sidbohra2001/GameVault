@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft drop shadow behind vault emblem (all paths kept inside 66x66 safe zone: 21..87) -->
+    <group android:translateY="2">
+        <path
+            android:pathData="M54,28 L76,38 C78,39 79,41 79,43 L79,57 C79,70 68,78 54,83 C40,78 29,70 29,57 L29,43 C29,41 30,39 32,38 Z"
+            android:fillColor="#38000000" />
+    </group>
+
+    <!-- Rounded hexagonal Vault shield frame -->
+    <path android:pathData="M54,26 L75,36 C77.5,37.2 79,39.7 79,42.4 L79,55.5 C79,68.8 68.4,77.2 54,82 C39.6,77.2 29,68.8 29,55.5 L29,42.4 C29,39.7 30.5,37.2 33,36 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="32"
+                android:startY="26"
+                android:endX="76"
+                android:endY="80"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FFFFFF" />
+                <item android:offset="1.0" android:color="#E0E7FF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner dark vault recess -->
+    <path
+        android:pathData="M54,32 L71,40 C72.5,40.7 73.5,42.2 73.5,43.9 L73.5,54.8 C73.5,65 65.2,71.8 54,75.8 C42.8,71.8 34.5,65 34.5,54.8 L34.5,43.9 C34.5,42.2 35.5,40.7 37,40 Z"
+        android:fillColor="#1E1B4B" />
+
+    <!-- Minimalist gamepad body inside vault -->
+    <path
+        android:pathData="M43,47 L65,47 C68.2,47 70.5,49.4 70.8,52.6 L71.4,58.8 C71.6,61.3 69.7,63.5 67.2,63.5 C65.8,63.5 64.5,62.8 63.7,61.7 L61.5,58.5 L46.5,58.5 L44.3,61.7 C43.5,62.8 42.2,63.5 40.8,63.5 C38.3,63.5 36.4,61.3 36.6,58.8 L37.2,52.6 C37.5,49.4 39.8,47 43,47 Z"
+        android:fillColor="#FFFFFF" />
+
+    <!-- D-Pad (left) -->
+    <path
+        android:pathData="M44.2,50.8 h2.2 v2.3 h2.3 v2.2 h-2.3 v2.3 h-2.2 v-2.3 h-2.3 v-2.2 h2.3 z"
+        android:fillColor="#312E81" />
+
+    <!-- Action buttons (right) in cobalt & cyan -->
+    <path
+        android:pathData="M62.8,50.3 A1.6,1.6 0 1,0 62.8,53.5 A1.6,1.6 0 1,0 62.8,50.3 Z"
+        android:fillColor="#22D3EE" />
+    <path
+        android:pathData="M62.8,54.9 A1.6,1.6 0 1,0 62.8,58.1 A1.6,1.6 0 1,0 62.8,54.9 Z"
+        android:fillColor="#4F46E5" />
+    <path
+        android:pathData="M60.2,52.6 A1.6,1.6 0 1,0 60.2,55.8 A1.6,1.6 0 1,0 60.2,52.6 Z"
+        android:fillColor="#818CF8" />
+    <path
+        android:pathData="M65.4,52.6 A1.6,1.6 0 1,0 65.4,55.8 A1.6,1.6 0 1,0 65.4,52.6 Z"
+        android:fillColor="#DB2777" />
+
+    <!-- Vault lock indicator pip at bottom center -->
+    <path
+        android:pathData="M54,67.2 A2.1,2.1 0 1,0 54,71.4 A2.1,2.1 0 1,0 54,67.2 Z"
+        android:fillColor="#22D3EE" />
+</vector>

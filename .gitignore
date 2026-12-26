@@ -1,0 +1,64 @@
+# Secrets & local configuration
+.env
+.env.*
+*.env
+**/.env
+**/.env.*
+**/.env.local
+!.env.example
+!**/.env.example
+local.properties
+**/local.properties
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+
+# Android build outputs & profiling
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.hprof
+output-metadata.json
+captures/
+.externalNativeBuild/
+.cxx/
+*.navigation.json
+
+# Java / Spring Boot artifacts & logs
+*.jar
+!**/gradle/wrapper/gradle-wrapper.jar
+*.war
+*.ear
+*.log
+logs/
+hs_err_pid*
+replay_pid*
+
+# Gradle & Kotlin caches
+.gradle/
+**/.gradle/
+.kotlin/
+**/.kotlin/
+build/
+**/build/
+out/
+**/out/
+
+# IDEs (Android Studio / IntelliJ / VS Code)
+.idea/
+**/.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+
+# OS & temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~

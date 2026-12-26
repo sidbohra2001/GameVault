@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Clean single-color silhouette for Android 13+ Material You themed icons -->
+    <path
+        android:pathData="M54,27 L75,37 C77.5,38.2 79,40.7 79,43.4 L79,56 C79,69 68.4,77.2 54,82 C39.6,77.2 29,69 29,56 L29,43.4 C29,40.7 30.5,38.2 33,37 Z M54,32.5 L36.8,40.7 C35.4,41.4 34.5,42.8 34.5,44.4 L34.5,55.2 C34.5,65.2 42.8,71.9 54,75.8 C65.2,71.9 73.5,65.2 73.5,55.2 L73.5,44.4 C73.5,42.8 72.6,41.4 71.2,40.7 Z"
+        android:fillColor="#000000"
+        android:fillType="evenOdd" />
+
+    <path
+        android:pathData="M43,47.5 L65,47.5 C68.2,47.5 70.5,49.9 70.8,53.1 L71.4,59.2 C71.6,61.6 69.7,63.7 67.3,63.7 C65.9,63.7 64.6,63 63.8,61.9 L61.5,58.8 L46.5,58.8 L44.2,61.9 C43.4,63 42.1,63.7 40.7,63.7 C38.3,63.7 36.4,61.6 36.6,59.2 L37.2,53.1 C37.5,49.9 39.8,47.5 43,47.5 Z M44.2,51.2 v2.2 h-2.2 v2.2 h2.2 v2.2 h2.2 v-2.2 h2.2 v-2.2 h-2.2 v-2.2 z M62.8,50.8 a1.5,1.5 0 1,0 0,3 a1.5,1.5 0 1,0 0,-3 z M62.8,55.4 a1.5,1.5 0 1,0 0,3 a1.5,1.5 0 1,0 0,-3 z M60.2,53.1 a1.5,1.5 0 1,0 0,3 a1.5,1.5 0 1,0 0,-3 z M65.4,53.1 a1.5,1.5 0 1,0 0,3 a1.5,1.5 0 1,0 0,-3 z"
+        android:fillColor="#000000"
+        android:fillType="evenOdd" />
+</vector>
