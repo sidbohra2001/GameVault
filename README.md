@@ -38,6 +38,7 @@ A sleek, **100% standalone**, multi-module **Android** video game database app b
 | :-: | :--- | :--- |
 | 🚀 | **Zero External Server** | Completely standalone mobile app — talks directly to **Twitch/IGDB**, **Steam**, **Epic**, **CheapShark**, and **FX rates** over **HTTPS** with no backend to host. |
 | 🔐 | **Encrypted On-Device Keys** | Seals your **Twitch Client-ID/Secret** and **Steam Web API Key** locally using hardware-backed **Android Keystore (AES-256-GCM)**, excluded from cloud backups and device transfers. |
+| 🧭 | **Isolated Setup Browser** | Ephemeral in-app WebView for **Twitch** & **Steam** developer portals (prevents native app hijacking), with device-aware **Mobile/Desktop** toggle, **one-tap clipboard capture chips** that auto-clear the clipboard, and full session wipe on close. |
 | 🏷️ | **Steam-First Hybrid Pricing** | Exact server-native regional Steam prices (`INR`, `USD`, `EUR`, `GBP`, …) & **Free to Play** detection first, quietly enriched on detail open with **CheapShark** all-time lows & multi-store comparison. |
 | 📈 | **Interactive Price History** | Tap-to-inspect **Canvas** line chart with Y-axis labels, regional **Retail** reference line, **daily minimum** Room snapshots (only recorded when price changes from the previous day), and direct **SteamDB** links. |
 | 🕹️ | **Steam Account & Play Data** | Dedicated **Accounts** tab next to Settings showing all owned Steam games with exact hashed `library_capsule` vertical posters, live **sync progress toast**, Steam ownership badges, **playtime**, **last played**, and **achievements** on game details. |
@@ -101,25 +102,33 @@ GameVault/
         ├── search/                  # Debounced Explore search, filter sheet & adaptive grid
         ├── detail/                  # Hero page, SteamPlayDataCard, PriceChartCard, gallery, trailers, similar games
         ├── library/                 # LibraryScreen (Favorites & custom lists) + AccountsScreen (Steam owned games)
-        └── settings/                # Steam Account card, Currency, Theme, Twitch & Steam key setup screens
+        └── settings/                # Steam Account card, Currency, Theme, Twitch/Steam setup & IsolatedWebBrowserDialog
 ```
 
 ---
 
 ## 🔐 Setup Flows
 
+### Isolated In-App Developer Browser
+- Opens the **Twitch Developer Console** and **Steam API Key** page inside an ephemeral, isolated in-app WebView so Android App Links don't hijack them into the native Twitch/Steam apps.
+- **Session isolation:** Clears cookies, WebStorage, cache, form data, and history **before loading and on close**; blocks custom schemes (`twitch://`, `steam://`, `intent://`); disables file/content access and mixed content.
+- **No credential scraping:** Zero `JavascriptInterface` bridges and zero page/credential readback. Only write-only CSS/layout polish runs on `dev.twitch.tv/console/` in Mobile mode (auto-collapses the wide sidebar, stacks narrow cards, hides marketing footers); login/2FA hosts are never touched.
+- **Device-aware Mobile / Desktop mode:** Phones default to **Mobile** and tablets (`sw >= 600dp`) default to **Desktop**, with a one-tap toggle in the top bar.
+- **Clipboard capture chips:** Copy a key and tap a bottom chip to validate format, fill the masked field, **clear the clipboard immediately**, and **auto-close** the browser once all required values are set. Quick **Paste** icons are also built into every setup field (with **no** reveal toggle on secret keys).
+
 ### Twitch / IGDB Keys (Required on First Launch)
 1. Requires a free **Twitch account with 2FA** enabled.
-2. In the [Twitch Developer Console](https://dev.twitch.tv/console/apps), create an app with a **GLOBALLY UNIQUE Name** (e.g., `GameVault-YourName-2026`), OAuth Redirect URL: `https://localhost`, Category: `Application Integration`.
-3. Paste the **Client-ID** & **Client-Secret** into permanently masked boxes (no reveal toggle).
+2. Read the **`IMPORTANT`** instructions (bolded key values, **7-second timer** before opening the in-app console), create an app with a **GLOBALLY UNIQUE Name** (e.g., `GameVault-YourName-2026`), OAuth Redirect URL: `https://localhost`, Category: `Application Integration`.
+3. Capture the **Client-ID** (`Use → Client ID`) and **Client-Secret** (`Use → Secret`, shown only once!) into permanently masked boxes — clipboard clears automatically and the browser closes once both are set.
 4. **10-second reading timer** on Submit, with warnings on how device-bound keys can be erased.
 
 ### Steam Account & Library Sync (Optional — Top of Settings)
 1. Requires a **non-limited Steam account** (at least **$5 USD or equivalent** spent/added to Steam Wallet — required by Valve to register an API key) with **My profile** & **Game details** set to **Public**.
-2. Register a free 32-character key at [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey) and paste it (masked, no reveal toggle) along with your Steam profile URL, custom ID, or 17-digit `SteamID64`.
-3. **10-second reading timer** on connect; automatic startup sync with a live **bottom progress bar toast** (`synced / total games`).
-4. **Log Out** opens a confirmation dialog with a **5-second countdown** explicitly warning that the saved Steam API key will also be removed from the device.
-5. Non-Steam users see a clickable **10-second bottom promo toast** on launch leading straight to **Settings → Login to Steam**.
+2. Read the **`IMPORTANT`** instructions (**7-second timer** before opening the in-app page), register a free 32-character key at [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey), copy it, and tap **`Use → API Key`**.
+3. Tap **`My Profile URL`** in the browser's top bar (stays signed in), then tap **`Use This Profile URL`** — or copy your 17-digit `SteamID64` / profile link and tap **`Use → ID / URL`**. The browser **auto-closes** once both are captured.
+4. **10-second reading timer** on connect; automatic startup sync with a live **bottom progress bar toast** (`synced / total games`).
+5. **Log Out** opens a confirmation dialog with a **5-second countdown** explicitly warning that the saved Steam API key will also be removed from the device.
+6. Non-Steam users see a clickable **10-second bottom promo toast** on launch leading straight to **Settings → Login to Steam**.
 
 *(Both setup/update screens handle system Back navigation cleanly without exiting the app.)*
 
@@ -196,6 +205,7 @@ adb install -r "app\build\outputs\apk\debug\GameVault-v1.0.0-debug.apk"
 ## 🛡️ Security & Repo Notes
 - Zero cleartext HTTP — all API calls go directly over **HTTPS**.
 - Encrypted credentials (`gamevault_secure_prefs.xml`) are excluded from Android cloud backup & device transfer.
+- Isolated WebView wipes cookies, WebStorage, cache, form data & history on open and close; clipboard capture clears copied credentials immediately after capture or submit.
 - `.env`, `local.properties`, `keystore.properties`, `*.jks`/`*.keystore`, and `*.apk` are excluded via [`.gitignore`](.gitignore).
 - Technical error details are shown only in `BuildConfig.DEBUG` builds; Release APKs display clean generic messages.
 - This repository uses **Git SHA-256** object hashing (requires Git 2.42+).

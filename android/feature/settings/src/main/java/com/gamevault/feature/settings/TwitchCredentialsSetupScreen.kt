@@ -25,7 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
@@ -55,9 +57,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.gamevault.core.ui.components.GlassCard
 import com.gamevault.core.ui.components.statusSuccessColor
@@ -74,7 +80,17 @@ fun TwitchCredentialsSetupScreen(
     val context = LocalContext.current
     var clientId by remember { mutableStateOf("") }
     var clientSecret by remember { mutableStateOf("") }
+    var pasteStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var showInAppConsole by remember { mutableStateOf(false) }
+    var openConsoleSecondsLeft by remember { mutableIntStateOf(7) }
     var secondsLeft by remember { mutableIntStateOf(10) }
+
+    LaunchedEffect(Unit) {
+        while (openConsoleSecondsLeft > 0) {
+            delay(1000L)
+            openConsoleSecondsLeft -= 1
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (secondsLeft > 0) {
@@ -82,6 +98,12 @@ fun TwitchCredentialsSetupScreen(
             secondsLeft -= 1
         }
     }
+
+    val openConsoleProgress by animateFloatAsState(
+        targetValue = (7 - openConsoleSecondsLeft) / 7f,
+        animationSpec = tween(durationMillis = 300),
+        label = "openConsoleProgress"
+    )
 
     val timerProgress by animateFloatAsState(
         targetValue = (10 - secondsLeft) / 10f,
@@ -220,8 +242,9 @@ fun TwitchCredentialsSetupScreen(
                 }
             }
 
-            // Step-by-step instructions
+            // Step-by-step instructions (marked IMPORTANT + 7s read timer before opening browser)
             item {
+                val warnColor = statusWarningColor()
                 GlassCard(
                     shape = RoundedCornerShape(20.dp),
                     emphasized = true,
@@ -232,28 +255,138 @@ fun TwitchCredentialsSetupScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = warnColor.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, warnColor.copy(alpha = 0.65f))
+                            ) {
+                                Text(
+                                    text = "IMPORTANT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = warnColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Text(
+                                "How to get & capture your keys",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         Text(
-                            "How to get your keys (Step-by-Step)",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            "Read carefully before opening the Twitch console — follow these steps to copy & auto-fill both keys safely:",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = warnColor
                         )
-                        StepRow("1", "Sign in to Twitch & turn ON Two-Factor Authentication (2FA) in Security Settings (Twitch requires it for developer apps).")
-                        StepRow("2", "Open the Twitch Developer Console below and click \"Register Your Application\".")
-                        StepRow("3", "Fill in Name — must be GLOBALLY UNIQUE across all of Twitch (if \"Client name already exists\", add your username or random digits, e.g. GameVault-YourName-2026), OAuth Redirect URL: https://localhost, Category: Application Integration → click Create.")
-                        StepRow("4", "Click Manage next to your new app, copy the Client ID, then click New Secret and copy the Client Secret right away.")
-                        StepRow("5", "Paste both into the masked boxes below and tap Save & Continue once the 10-second reading timer finishes.")
+                        StepRow(
+                            "1",
+                            boldStep(
+                                "Sign in to Twitch & turn " to false,
+                                "ON Two-Factor Authentication (2FA)" to true,
+                                " in Security Settings (required by Twitch for developer apps)." to false
+                            )
+                        )
+                        StepRow(
+                            "2",
+                            boldStep(
+                                "Tap " to false,
+                                "\"Open Twitch Developer Console (In-App)\"" to true,
+                                " below once the " to false,
+                                "7-second timer" to true,
+                                " ends, open " to false,
+                                "Applications" to true,
+                                " (compass icon on the left rail if redirected), and click " to false,
+                                "\"Register Your Application\"" to true,
+                                "." to false
+                            )
+                        )
+                        StepRow(
+                            "3",
+                            boldStep(
+                                "Fill in Name — must be " to false,
+                                "GLOBALLY UNIQUE" to true,
+                                " across all of Twitch (e.g. GameVault-YourName-2026), OAuth Redirect URL: " to false,
+                                "https://localhost" to true,
+                                ", Category: " to false,
+                                "Application Integration" to true,
+                                " → click " to false,
+                                "Create" to true,
+                                "." to false
+                            )
+                        )
+                        StepRow(
+                            "4",
+                            boldStep(
+                                "Tap " to false,
+                                "Manage" to true,
+                                " next to your app. Long-press & " to false,
+                                "Copy your Client ID" to true,
+                                ", then tap " to false,
+                                "\"Use → Client ID\"" to true,
+                                " in the browser's bottom bar (fills masked & clears clipboard)." to false
+                            )
+                        )
+                        StepRow(
+                            "5",
+                            boldStep(
+                                "Click " to false,
+                                "New Secret" to true,
+                                ", " to false,
+                                "Copy the Client Secret right away" to true,
+                                " (" to false,
+                                "shown only once!" to true,
+                                "), then tap " to false,
+                                "\"Use → Secret\"" to true,
+                                " at the bottom (fills masked, clears clipboard & auto-closes the browser)." to false
+                            )
+                        )
+                        StepRow(
+                            "6",
+                            boldStep(
+                                "Once back here, tap " to false,
+                                "\"Encrypt & Save Credentials\"" to true,
+                                " after the " to false,
+                                "10-second timer" to true,
+                                " finishes. Tip: if a table looks cramped on a phone, tap the " to false,
+                                "Desktop/Mobile icon" to true,
+                                " in the browser's top bar. If copied externally, use the " to false,
+                                "Paste icons" to true,
+                                " inside each box." to false
+                            )
+                        )
 
                         Spacer(Modifier.height(2.dp))
+                        if (openConsoleSecondsLeft > 0) {
+                            LinearProgressIndicator(
+                                progress = { openConsoleProgress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                            )
+                        }
                         OutlinedButton(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://dev.twitch.tv/console/apps"))
-                                runCatching { context.startActivity(intent) }
-                            },
+                            onClick = { showInAppConsole = true },
+                            enabled = openConsoleSecondsLeft == 0,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Open Twitch Developer Console")
+                            Text(
+                                if (openConsoleSecondsLeft > 0) {
+                                    "Read instructions first (${openConsoleSecondsLeft}s)"
+                                } else {
+                                    "Open Twitch Developer Console (In-App)"
+                                }
+                            )
                         }
                     }
                 }
@@ -289,7 +422,10 @@ fun TwitchCredentialsSetupScreen(
                         )
                         OutlinedTextField(
                             value = clientId,
-                            onValueChange = { clientId = it },
+                            onValueChange = {
+                                clientId = it
+                                pasteStatus = null
+                            },
                             label = { Text("Twitch Client-ID") },
                             placeholder = { Text("Paste your Client-ID") },
                             singleLine = true,
@@ -298,6 +434,29 @@ fun TwitchCredentialsSetupScreen(
                                 keyboardType = KeyboardType.Password,
                                 autoCorrectEnabled = false
                             ),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        val raw = readClipboardText(context).orEmpty()
+                                        val err = validateTwitchCredential(raw, "Client-ID")
+                                            ?: if (clientSecret.isNotBlank() && raw == clientSecret.trim()) {
+                                                "That matches your Client-Secret — copy the Client-ID first."
+                                            } else null
+                                        if (err != null) {
+                                            pasteStatus = true to err
+                                        } else {
+                                            clientId = raw
+                                            clearClipboard(context)
+                                            pasteStatus = false to "Client-ID captured (masked & clipboard cleared)."
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ContentPaste,
+                                        contentDescription = "Paste Client-ID from clipboard"
+                                    )
+                                }
+                            },
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -306,7 +465,10 @@ fun TwitchCredentialsSetupScreen(
                         )
                         OutlinedTextField(
                             value = clientSecret,
-                            onValueChange = { clientSecret = it },
+                            onValueChange = {
+                                clientSecret = it
+                                pasteStatus = null
+                            },
                             label = { Text("Twitch Client-Secret") },
                             placeholder = { Text("Paste your Client-Secret") },
                             singleLine = true,
@@ -315,12 +477,57 @@ fun TwitchCredentialsSetupScreen(
                                 keyboardType = KeyboardType.Password,
                                 autoCorrectEnabled = false
                             ),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        val raw = readClipboardText(context).orEmpty()
+                                        val err = validateTwitchCredential(raw, "Client-Secret")
+                                            ?: if (clientId.isNotBlank() && raw == clientId.trim()) {
+                                                "That matches your Client-ID — copy the Client-Secret first."
+                                            } else null
+                                        if (err != null) {
+                                            pasteStatus = true to err
+                                        } else {
+                                            clientSecret = raw
+                                            clearClipboard(context)
+                                            pasteStatus = false to "Client-Secret captured (masked & clipboard cleared)."
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ContentPaste,
+                                        contentDescription = "Paste Client-Secret from clipboard"
+                                    )
+                                }
+                            },
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        pasteStatus?.let { (isError, message) ->
+                            val statusColor = if (isError) MaterialTheme.colorScheme.error else statusSuccessColor()
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (!isError) {
+                                    Icon(
+                                        Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = statusColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = statusColor
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -384,7 +591,13 @@ fun TwitchCredentialsSetupScreen(
                         )
                     }
                     Button(
-                        onClick = { onSubmit(clientId.trim(), clientSecret.trim()) },
+                        onClick = {
+                            val trimmedId = clientId.trim()
+                            val trimmedSecret = clientSecret.trim()
+                            clearClipboardIfMatches(context, trimmedId)
+                            clearClipboardIfMatches(context, trimmedSecret)
+                            onSubmit(trimmedId, trimmedSecret)
+                        },
                         enabled = canSubmit,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
@@ -412,10 +625,63 @@ fun TwitchCredentialsSetupScreen(
             }
         }
     }
+
+    if (showInAppConsole) {
+        IsolatedWebBrowserDialog(
+            title = "Twitch Developer Console",
+            initialUrl = "https://dev.twitch.tv/console/apps",
+            clipboardActions = listOf(
+                ClipboardCaptureAction(
+                    label = "Use → Client ID",
+                    capturedLabel = "Client ID Set",
+                    isCaptured = clientId.isNotBlank(),
+                    validator = { candidate ->
+                        validateTwitchCredential(candidate, "Client-ID")
+                            ?: if (clientSecret.isNotBlank() && candidate == clientSecret.trim()) {
+                                "That matches your Client-Secret — copy the Client-ID first."
+                            } else null
+                    },
+                    onCaptured = {
+                        clientId = it
+                        pasteStatus = false to "Client-ID captured from clipboard (masked & cleared)."
+                    }
+                ),
+                ClipboardCaptureAction(
+                    label = "Use → Secret",
+                    capturedLabel = "Secret Set",
+                    isCaptured = clientSecret.isNotBlank(),
+                    validator = { candidate ->
+                        validateTwitchCredential(candidate, "Client-Secret")
+                            ?: if (clientId.isNotBlank() && candidate == clientId.trim()) {
+                                "That matches your Client-ID — copy the Client-Secret first."
+                            } else null
+                    },
+                    onCaptured = {
+                        clientSecret = it
+                        pasteStatus = false to "Client-Secret captured from clipboard (masked & cleared)."
+                    }
+                )
+            ),
+            onAllCaptured = {
+                pasteStatus = false to "Client-ID & Client-Secret captured (masked & clipboard cleared)."
+            },
+            onDismiss = { showInAppConsole = false }
+        )
+    }
+}
+
+private fun boldStep(vararg parts: Pair<String, Boolean>): AnnotatedString = buildAnnotatedString {
+    for ((segment, bold) in parts) {
+        if (bold) {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(segment) }
+        } else {
+            append(segment)
+        }
+    }
 }
 
 @Composable
-private fun StepRow(number: String, text: String) {
+private fun StepRow(number: String, text: AnnotatedString) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top

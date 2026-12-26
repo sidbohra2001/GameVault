@@ -25,7 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Schedule
@@ -54,9 +56,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.gamevault.core.ui.components.GlassCard
 import com.gamevault.core.ui.components.SteamLogoIcon
@@ -75,7 +81,17 @@ fun SteamCredentialsSetupScreen(
     val context = LocalContext.current
     var steamIdInput by remember { mutableStateOf(initialSteamIdInput) }
     var apiKey by remember { mutableStateOf("") }
+    var pasteStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var showInAppSteam by remember { mutableStateOf(false) }
+    var openSteamSecondsLeft by remember { mutableIntStateOf(7) }
     var secondsLeft by remember { mutableIntStateOf(10) }
+
+    LaunchedEffect(Unit) {
+        while (openSteamSecondsLeft > 0) {
+            delay(1000L)
+            openSteamSecondsLeft -= 1
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (secondsLeft > 0) {
@@ -83,6 +99,12 @@ fun SteamCredentialsSetupScreen(
             secondsLeft -= 1
         }
     }
+
+    val openSteamProgress by animateFloatAsState(
+        targetValue = (7 - openSteamSecondsLeft) / 7f,
+        animationSpec = tween(durationMillis = 300),
+        label = "openSteamProgress"
+    )
 
     val timerProgress by animateFloatAsState(
         targetValue = (10 - secondsLeft) / 10f,
@@ -217,8 +239,9 @@ fun SteamCredentialsSetupScreen(
                 }
             }
 
-            // Step-by-step instructions
+            // Step-by-step instructions (marked IMPORTANT + 7s read timer before opening browser)
             item {
+                val warnColor = statusWarningColor()
                 GlassCard(
                     shape = RoundedCornerShape(20.dp),
                     emphasized = true,
@@ -229,28 +252,132 @@ fun SteamCredentialsSetupScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = warnColor.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, warnColor.copy(alpha = 0.65f))
+                            ) {
+                                Text(
+                                    text = "IMPORTANT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = warnColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Text(
+                                "How to get & capture your Steam setup",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         Text(
-                            "How to get your Steam Web API Key (Step-by-Step)",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            "Read carefully before opening Steam — you can capture BOTH your API Key and Profile URL in one session:",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = warnColor
                         )
-                        SteamStepRow("1", "Open the Steam API Key page below and sign in to Steam (Approve Steam Guard if prompted).")
-                        SteamStepRow("2", "In Domain Name, enter any label (e.g. gamevault.local), accept the terms, and click Register.")
-                        SteamStepRow("3", "Copy your 32-character Steam Web API Key and paste it in the masked field below.")
-                        SteamStepRow("4", "In Steam → Edit Profile → Privacy Settings, set \"My profile\" and \"Game details\" to Public so your library can be read.")
-                        SteamStepRow("5", "Enter your Steam profile URL, custom ID (vanity name), or 17-digit SteamID64, then tap Save once the 10-second timer finishes.")
+                        SteamStepRow(
+                            "1",
+                            steamBoldStep(
+                                "Tap " to false,
+                                "\"Open Steam API Key Page (In-App)\"" to true,
+                                " below once the " to false,
+                                "7-second timer" to true,
+                                " ends, and " to false,
+                                "sign in to Steam" to true,
+                                " (approve " to false,
+                                "Steam Guard" to true,
+                                " if prompted)." to false
+                            )
+                        )
+                        SteamStepRow(
+                            "2",
+                            steamBoldStep(
+                                "In " to false,
+                                "Domain Name" to true,
+                                ", enter any label (e.g. " to false,
+                                "gamevault.local" to true,
+                                "), accept the terms, and click " to false,
+                                "Register" to true,
+                                "." to false
+                            )
+                        )
+                        SteamStepRow(
+                            "3",
+                            steamBoldStep(
+                                "Long-press & " to false,
+                                "Copy your 32-character Steam Web API Key" to true,
+                                ", then tap " to false,
+                                "\"Use → API Key\"" to true,
+                                " in the browser's bottom bar (fills masked & clears clipboard)." to false
+                            )
+                        )
+                        SteamStepRow(
+                            "4",
+                            steamBoldStep(
+                                "Tap " to false,
+                                "\"My Profile URL\"" to true,
+                                " in the browser's top bar (stays signed in). Once your profile loads, tap " to false,
+                                "\"Use This Profile URL\"" to true,
+                                " — or copy your " to false,
+                                "17-digit SteamID64 / profile link" to true,
+                                " and tap " to false,
+                                "\"Use → ID / URL\"" to true,
+                                ". The browser " to false,
+                                "auto-closes" to true,
+                                " when both are set." to false
+                            )
+                        )
+                        SteamStepRow(
+                            "5",
+                            steamBoldStep(
+                                "In Steam → " to false,
+                                "Edit Profile → Privacy Settings" to true,
+                                ", set " to false,
+                                "\"My profile\"" to true,
+                                " and " to false,
+                                "\"Game details\"" to true,
+                                " to " to false,
+                                "Public" to true,
+                                ", then tap " to false,
+                                "\"Encrypt & Connect Steam\"" to true,
+                                ". Tip: if copied externally, use the " to false,
+                                "Paste icons" to true,
+                                " inside each box." to false
+                            )
+                        )
 
                         Spacer(Modifier.height(2.dp))
+                        if (openSteamSecondsLeft > 0) {
+                            LinearProgressIndicator(
+                                progress = { openSteamProgress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                            )
+                        }
                         OutlinedButton(
-                            onClick = {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://steamcommunity.com/dev/apikey"))
-                                runCatching { context.startActivity(intent) }
-                            },
+                            onClick = { showInAppSteam = true },
+                            enabled = openSteamSecondsLeft == 0,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Open Steam API Key Page")
+                            Text(
+                                if (openSteamSecondsLeft > 0) {
+                                    "Read instructions first (${openSteamSecondsLeft}s)"
+                                } else {
+                                    "Open Steam API Key Page (In-App)"
+                                }
+                            )
                         }
                     }
                 }
@@ -286,10 +413,33 @@ fun SteamCredentialsSetupScreen(
                         )
                         OutlinedTextField(
                             value = steamIdInput,
-                            onValueChange = { steamIdInput = it },
+                            onValueChange = {
+                                steamIdInput = it
+                                pasteStatus = null
+                            },
                             label = { Text("Steam Profile URL, Custom ID, or SteamID64") },
                             placeholder = { Text("e.g. 76561198... or steamcommunity.com/id/name") },
                             singleLine = true,
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        val raw = readClipboardText(context).orEmpty()
+                                        val err = validateSteamIdOrUrl(raw)
+                                        if (err != null) {
+                                            pasteStatus = true to err
+                                        } else {
+                                            steamIdInput = extractCanonicalSteamProfileUrl(raw) ?: raw
+                                            clearClipboard(context)
+                                            pasteStatus = false to "Steam ID / Profile URL captured (clipboard cleared)."
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ContentPaste,
+                                        contentDescription = "Paste Steam ID or Profile URL from clipboard"
+                                    )
+                                }
+                            },
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -298,7 +448,10 @@ fun SteamCredentialsSetupScreen(
                         )
                         OutlinedTextField(
                             value = apiKey,
-                            onValueChange = { apiKey = it },
+                            onValueChange = {
+                                apiKey = it
+                                pasteStatus = null
+                            },
                             label = { Text("Steam Web API Key (Always Hidden)") },
                             placeholder = { Text("Paste your 32-character Steam API Key") },
                             singleLine = true,
@@ -307,12 +460,54 @@ fun SteamCredentialsSetupScreen(
                                 keyboardType = KeyboardType.Password,
                                 autoCorrectEnabled = false
                             ),
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        val raw = readClipboardText(context).orEmpty()
+                                        val err = validateSteamApiKey(raw)
+                                        if (err != null) {
+                                            pasteStatus = true to err
+                                        } else {
+                                            apiKey = raw
+                                            clearClipboard(context)
+                                            pasteStatus = false to "Steam API Key captured (masked & clipboard cleared)."
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.ContentPaste,
+                                        contentDescription = "Paste Steam API Key from clipboard"
+                                    )
+                                }
+                            },
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        pasteStatus?.let { (isError, message) ->
+                            val statusColor = if (isError) MaterialTheme.colorScheme.error else statusSuccessColor()
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (!isError) {
+                                    Icon(
+                                        Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = statusColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = statusColor
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -375,7 +570,11 @@ fun SteamCredentialsSetupScreen(
                         )
                     }
                     Button(
-                        onClick = { onSubmit(steamIdInput.trim(), apiKey.trim()) },
+                        onClick = {
+                            val trimmedKey = apiKey.trim()
+                            clearClipboardIfMatches(context, trimmedKey)
+                            onSubmit(steamIdInput.trim(), trimmedKey)
+                        },
                         enabled = canSubmit,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
@@ -403,10 +602,75 @@ fun SteamCredentialsSetupScreen(
             }
         }
     }
+
+    if (showInAppSteam) {
+        IsolatedWebBrowserDialog(
+            title = "Steam Setup Browser",
+            initialUrl = "https://steamcommunity.com/dev/apikey",
+            quickLinks = listOf(
+                BrowserQuickLink(
+                    label = "API Key Page",
+                    url = "https://steamcommunity.com/dev/apikey",
+                    isActive = { url -> url.contains("/dev/apikey", ignoreCase = true) }
+                ),
+                BrowserQuickLink(
+                    label = "My Profile URL",
+                    url = "https://steamcommunity.com/my/",
+                    isActive = { url -> extractCanonicalSteamProfileUrl(url) != null }
+                )
+            ),
+            urlCaptureAction = UrlCaptureAction(
+                label = "Use This Profile URL",
+                capturedLabel = "Profile URL",
+                targetActionIndex = 0,
+                extractValue = ::extractCanonicalSteamProfileUrl,
+                onCaptured = {
+                    steamIdInput = it
+                    pasteStatus = false to "Steam Profile URL captured from current page."
+                }
+            ),
+            clipboardActions = listOf(
+                ClipboardCaptureAction(
+                    label = "Use → ID / URL",
+                    capturedLabel = "ID / URL Set",
+                    isCaptured = steamIdInput.isNotBlank(),
+                    validator = ::validateSteamIdOrUrl,
+                    onCaptured = {
+                        steamIdInput = extractCanonicalSteamProfileUrl(it) ?: it
+                        pasteStatus = false to "Steam ID / Profile URL captured from clipboard (cleared)."
+                    }
+                ),
+                ClipboardCaptureAction(
+                    label = "Use → API Key",
+                    capturedLabel = "API Key Set",
+                    isCaptured = apiKey.isNotBlank(),
+                    validator = ::validateSteamApiKey,
+                    onCaptured = {
+                        apiKey = it
+                        pasteStatus = false to "Steam API Key captured from clipboard (masked & cleared)."
+                    }
+                )
+            ),
+            onAllCaptured = {
+                pasteStatus = false to "Steam Profile URL & API Key captured (key masked, clipboard cleared)."
+            },
+            onDismiss = { showInAppSteam = false }
+        )
+    }
+}
+
+private fun steamBoldStep(vararg parts: Pair<String, Boolean>): AnnotatedString = buildAnnotatedString {
+    for ((segment, bold) in parts) {
+        if (bold) {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(segment) }
+        } else {
+            append(segment)
+        }
+    }
 }
 
 @Composable
-private fun SteamStepRow(number: String, text: String) {
+private fun SteamStepRow(number: String, text: AnnotatedString) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top
