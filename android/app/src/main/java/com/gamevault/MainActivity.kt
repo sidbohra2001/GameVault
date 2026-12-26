@@ -1,15 +1,22 @@
 package com.gamevault
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,7 +46,6 @@ import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -71,7 +77,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gamevault.core.model.ThemeMode
 import com.gamevault.core.ui.components.AmbientGlassBackdrop
-import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.SaveToListsBottomSheet
 import com.gamevault.core.ui.components.glassBorderStroke
 import com.gamevault.core.ui.components.glassFillBrush
@@ -101,6 +106,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        requestHighestRefreshRate()
         val app = application as GameVaultApp
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
@@ -135,6 +141,40 @@ class MainActivity : ComponentActivity() {
                     widthSizeClass = windowSizeClass.widthSizeClass
                 )
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        requestHighestRefreshRate()
+    }
+
+    /**
+     * Requests the highest refresh rate mode available at the device's current native resolution
+     * (e.g., 90Hz / 120Hz / 144Hz) so OEM skins don't throttle the app to 60Hz.
+     */
+    private fun requestHighestRefreshRate() {
+        val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        } ?: return
+
+        val currentMode = currentDisplay.mode ?: return
+        val bestMode = currentDisplay.supportedModes
+            .filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+            }
+            .maxByOrNull { it.refreshRate }
+            ?: return
+
+        val params = window.attributes
+        if (params.preferredDisplayModeId != bestMode.modeId) {
+            params.preferredDisplayModeId = bestMode.modeId
+            params.preferredRefreshRate = bestMode.refreshRate
+            window.attributes = params
         }
     }
 }
@@ -182,8 +222,8 @@ private fun GameVaultRoot(
     val useRail = widthSizeClass != WindowWidthSizeClass.Compact
     val isTwoPane = widthSizeClass == WindowWidthSizeClass.Expanded
 
-    // Back gesture closes full-screen Detail pane on phones/medium screens
-    BackHandler(enabled = selectedGameId != null && !isTwoPane) {
+    // Back gesture closes Detail pane on phones, medium screens, and expanded split-pane
+    BackHandler(enabled = selectedGameId != null) {
         viewModel.clearSelectedGame()
     }
 
@@ -230,8 +270,21 @@ private fun GameVaultRoot(
                     }
 
                     if (isTwoPane && activeTab != TopTab.SETTINGS) {
-                        // Tablet / expanded landscape: two-pane list-detail layout
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        // Tablet / landscape: dashboard uses full width until a game is selected,
+                        // then smoothly squeezes to half while the detail pane slides open on the right.
+                        val showDetailSplit = selectedGameId != null
+                        val splitWeight by animateFloatAsState(
+                            targetValue = if (showDetailSplit) 0.5f else 0.0001f,
+                            animationSpec = tween(durationMillis = 280),
+                            label = "splitWeight"
+                        )
+                        val primaryWeight = (1f - splitWeight).coerceAtLeast(0.5f)
+
+                        Box(
+                            modifier = Modifier
+                                .weight(primaryWeight)
+                                .fillMaxHeight()
+                        ) {
                             PrimaryTabContent(
                                 activeTab = activeTab,
                                 homeState = homeState,
@@ -248,9 +301,17 @@ private fun GameVaultRoot(
                                 viewModel = viewModel
                             )
                         }
-                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            if (selectedGameId != null) {
+
+                        AnimatedVisibility(
+                            visible = showDetailSplit,
+                            enter = expandHorizontally(expandFrom = Alignment.End, animationSpec = tween(280)) + fadeIn(tween(220)),
+                            exit = shrinkHorizontally(shrinkTowards = Alignment.End, animationSpec = tween(240)) + fadeOut(tween(180)),
+                            modifier = Modifier
+                                .weight(splitWeight)
+                                .fillMaxHeight()
+                        ) {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 val currentDetailId = detailState.detail?.id
                                 val assignedCount = currentDetailId?.let { id ->
                                     libraryGames.firstOrNull { it.game.id == id }?.categoryIds?.size ?: 0
@@ -261,18 +322,14 @@ private fun GameVaultRoot(
                                     assignedCategoryCount = assignedCount,
                                     favoriteIds = favoriteIds,
                                     categorizedIds = categorizedIds,
-                                    showBackButton = false,
+                                    showBackButton = true,
+                                    useCloseButton = true,
                                     onBack = { viewModel.clearSelectedGame() },
                                     onRetry = { viewModel.retryDetail() },
                                     onToggleFavorite = viewModel::toggleFavorite,
                                     onOpenLists = viewModel::openListsSheet,
-                                    onSimilarGameClick = { viewModel.openGameDetail(it.id) }
-                                )
-                            } else {
-                                EmptyStateView(
-                                    icon = Icons.Rounded.SportsEsports,
-                                    title = "Select a game",
-                                    message = "Tap any title on the left to view ratings, screenshots, trailers, and list options."
+                                    onSimilarGameClick = { viewModel.openGameDetail(it.id) },
+                                    modifier = Modifier.weight(1f).fillMaxHeight()
                                 )
                             }
                         }

@@ -87,6 +87,7 @@ fun DetailScreen(
     favoriteIds: Set<Long>,
     categorizedIds: Set<Long>,
     showBackButton: Boolean,
+    useCloseButton: Boolean = false,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onToggleFavorite: (GameSummary) -> Unit,
@@ -155,16 +156,16 @@ fun DetailScreen(
                                 Surface(
                                     onClick = onBack,
                                     shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.52f),
+                                    color = Color.Black.copy(alpha = 0.56f),
                                     modifier = Modifier
-                                        .align(Alignment.TopStart)
+                                        .align(if (useCloseButton) Alignment.TopEnd else Alignment.TopStart)
                                         .padding(14.dp)
                                         .size(40.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
-                                            Icons.AutoMirrored.Rounded.ArrowBack,
-                                            contentDescription = "Back",
+                                            imageVector = if (useCloseButton) Icons.Rounded.Close else Icons.AutoMirrored.Rounded.ArrowBack,
+                                            contentDescription = if (useCloseButton) "Close details" else "Back",
                                             tint = Color.White
                                         )
                                     }
