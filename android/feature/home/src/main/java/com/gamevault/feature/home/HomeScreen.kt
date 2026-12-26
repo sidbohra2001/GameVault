@@ -1,7 +1,10 @@
 package com.gamevault.feature.home
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,9 +26,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -43,16 +49,22 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.gamevault.core.model.CurrencyRate
 import com.gamevault.core.model.DiscoverFeed
 import com.gamevault.core.model.DiscoverSection
+import com.gamevault.core.model.EpicFreeGame
 import com.gamevault.core.model.GamePriceInfo
 import com.gamevault.core.model.GameSummary
 import com.gamevault.core.model.normalizeGameTitleKey
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.ErrorBanner
@@ -60,12 +72,14 @@ import com.gamevault.core.ui.components.GameCard
 import com.gamevault.core.ui.components.GlassCard
 import com.gamevault.core.ui.components.RatingBadge
 import com.gamevault.core.ui.components.ShimmerGameCard
+import com.gamevault.core.ui.components.isAmoledDark
 import com.gamevault.core.ui.components.statusSuccessColor
 
 data class HomeUiState(
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val feed: DiscoverFeed? = null,
+    val epicFreeGames: List<EpicFreeGame> = emptyList(),
     val error: String? = null
 )
 
@@ -141,6 +155,17 @@ fun HomeScreen(
                             onClick = { onGameClick(spotlight) },
                             onToggleFavorite = { onToggleFavorite(spotlight) },
                             onOpenLists = { onOpenLists(spotlight) },
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+
+                // Promotional Epic Games Store Free Games This Week section (right above Trending Now)
+                if (state.epicFreeGames.isNotEmpty()) {
+                    item {
+                        EpicFreeGamesSection(
+                            games = state.epicFreeGames,
+                            isWideScreen = isWideScreen,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
@@ -404,6 +429,244 @@ private fun SpotlightHero(
         }
     }
 }
+
+@Composable
+private fun EpicFreeGamesSection(
+    games: List<EpicFreeGame>,
+    isWideScreen: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val dark = isAmoledDark()
+    val cardWidth = if (isWideScreen) 182.dp else 156.dp
+    val sectionShape = RoundedCornerShape(24.dp)
+
+    val gradientBrush = if (dark) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF0A2E2B),
+                Color(0xFF10243C),
+                Color(0xFF231742)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFFD1FAE5),
+                Color(0xFFE0F2FE),
+                Color(0xFFEDE9FE)
+            )
+        )
+    }
+    val borderColor = if (dark) Color(0xFF34D399).copy(alpha = 0.45f) else Color(0xFF10B981).copy(alpha = 0.50f)
+    val accentText = if (dark) Color(0xFF6EE7B7) else Color(0xFF047857)
+    val titleColor = if (dark) Color.White else Color(0xFF0F172A)
+    val subColor = if (dark) Color(0xFFCBD5E1) else Color(0xFF334155)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(sectionShape)
+            .background(gradientBrush)
+            .border(1.2.dp, borderColor, sectionShape)
+            .padding(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CardGiftcard,
+                        contentDescription = null,
+                        tint = accentText,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Free Games This Week",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = titleColor
+                    )
+                }
+                Text(
+                    text = "Claim free PC games from Epic Games Store",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = subColor
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (dark) Color(0xFF0F172A).copy(alpha = 0.85f) else Color(0xFF18181B),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+            ) {
+                Text(
+                    text = "EPIC",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(games, key = { "epic_${it.id}" }) { freeGame ->
+                EpicFreeGameCard(
+                    game = freeGame,
+                    dark = dark,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(freeGame.storeUrl)))
+                        }
+                    },
+                    modifier = Modifier.width(cardWidth)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpicFreeGameCard(
+    game: EpicFreeGame,
+    dark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cardShape = RoundedCornerShape(16.dp)
+    val cardBg = if (dark) Color(0xFF0F172A).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.92f)
+    val borderColor = if (game.isFreeNow) {
+        if (dark) Color(0xFF34D399).copy(alpha = 0.55f) else Color(0xFF10B981).copy(alpha = 0.65f)
+    } else {
+        if (dark) Color(0xFF818CF8).copy(alpha = 0.45f) else Color(0xFF6366F1).copy(alpha = 0.45f)
+    }
+    val dateLabel = formatEpicOfferDate(if (game.isFreeNow) game.endDateIso else game.startDateIso)
+
+    Column(
+        modifier = modifier
+            .clip(cardShape)
+            .background(cardBg)
+            .border(1.dp, borderColor, cardShape)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
+                .background(Color(0xFF111827))
+        ) {
+            if (game.imageUrl.isNotBlank()) {
+                AsyncImage(
+                    model = game.imageUrl,
+                    contentDescription = game.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            // Status badge (FREE NOW / COMING SOON)
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (game.isFreeNow) Color(0xFF059669).copy(alpha = 0.95f) else Color(0xFF4F46E5).copy(alpha = 0.92f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(7.dp)
+            ) {
+                Text(
+                    text = if (game.isFreeNow) "FREE NOW" else "COMING SOON",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                )
+            }
+            // Epic Store indicator pill
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color(0xFF18181B).copy(alpha = 0.88f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(7.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = "EPIC",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
+            }
+        }
+        Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp)) {
+            Text(
+                text = game.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (dark) Color.White else Color(0xFF0F172A),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (game.originalPriceFormatted.isNotBlank()) {
+                    Text(
+                        text = game.originalPriceFormatted,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (dark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                        textDecoration = TextDecoration.LineThrough,
+                        maxLines = 1
+                    )
+                }
+                if (dateLabel.isNotBlank()) {
+                    Text(
+                        text = if (game.isFreeNow) "Until $dateLabel" else "Starts $dateLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (game.isFreeNow) {
+                            if (dark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                        } else {
+                            if (dark) Color(0xFFA5B4FC) else Color(0xFF4338CA)
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatEpicOfferDate(iso: String): String = runCatching {
+    val instant = Instant.parse(iso)
+    DateTimeFormatter.ofPattern("d MMM", Locale.US)
+        .withZone(ZoneId.systemDefault())
+        .format(instant)
+}.getOrDefault("")
 
 @Composable
 private fun GameCarouselSection(

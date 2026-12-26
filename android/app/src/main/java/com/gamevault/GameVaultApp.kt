@@ -14,6 +14,7 @@ import com.gamevault.core.data.SettingsRepository
 import com.gamevault.core.database.GameVaultDatabase
 import com.gamevault.core.network.CheapSharkClient
 import com.gamevault.core.network.DirectIgdbClient
+import com.gamevault.core.network.EpicFreeGamesClient
 import com.gamevault.core.network.ExchangeRateClient
 import com.gamevault.core.network.SteamLibraryClient
 import com.gamevault.core.network.SteamPriceClient
@@ -32,6 +33,7 @@ class AppContainer(application: Application) {
     val cheapSharkClient = CheapSharkClient()
     val steamPriceClient = SteamPriceClient()
     val steamLibraryClient = SteamLibraryClient()
+    val epicFreeGamesClient = EpicFreeGamesClient()
     val exchangeRateClient = ExchangeRateClient()
     val database = GameVaultDatabase.build(application)
     val settingsRepository = SettingsRepository(application)

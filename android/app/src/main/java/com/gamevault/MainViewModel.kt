@@ -143,13 +143,25 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             loadHome(isRefresh = false)
             loadFilters()
             executeSearch(page = 0, append = false, recordSearch = false)
+        } else {
+            loadEpicFreeGames(forceRefresh = false)
         }
         if (container.credentialStore.hasSteamCredentials()) {
             syncSteamLibrary()
         }
     }
 
+    private fun loadEpicFreeGames(forceRefresh: Boolean) {
+        viewModelScope.launch {
+            val games = container.epicFreeGamesClient.fetchFreeGames(settings.value.currency, forceRefresh)
+            if (games.isNotEmpty()) {
+                _homeState.update { it.copy(epicFreeGames = games) }
+            }
+        }
+    }
+
     fun loadHome(isRefresh: Boolean = true) {
+        loadEpicFreeGames(forceRefresh = isRefresh)
         viewModelScope.launch {
             if (!isRefresh) {
                 // Stale-while-revalidate: render cached snapshot instantly before network finishes
@@ -664,6 +676,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             container.settingsRepository.setCurrency(option)
             _currencyRate.value = container.exchangeRateClient.getRateFor(option)
             requestedPriceKeys.clear()
+            loadEpicFreeGames(forceRefresh = true)
             // Refresh official Steam regional price for currently open game
             val currentGameId = _selectedGameId.value
             val currentTitle = _detailState.value.detail?.title

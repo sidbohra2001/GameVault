@@ -162,6 +162,18 @@ data class GamePriceInfo(
     }
 }
 
+data class EpicFreeGame(
+    val id: String,
+    val title: String,
+    val description: String,
+    val imageUrl: String,
+    val storeUrl: String,
+    val isFreeNow: Boolean,
+    val originalPriceFormatted: String = "",
+    val startDateIso: String = "",
+    val endDateIso: String = ""
+)
+
 data class SteamAccountProfile(
     val steamId64: String,
     val personaName: String,
