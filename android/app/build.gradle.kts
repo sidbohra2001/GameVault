@@ -12,10 +12,23 @@ val localProps = Properties().apply {
     }
 }
 
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
 fun localOrEnv(key: String): String =
     (localProps.getProperty(key) ?: System.getenv(key) ?: "")
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
+
+val appVersionName = "1.0.0"
+
+base {
+    archivesName.set("GameVault-v$appVersionName")
+}
 
 android {
     namespace = "com.gamevault"
@@ -26,19 +39,39 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = appVersionName
+    }
 
-        buildConfigField("String", "TWITCH_CLIENT_ID", "\"${localOrEnv("TWITCH_CLIENT_ID")}\"")
-        buildConfigField("String", "TWITCH_CLIENT_SECRET", "\"${localOrEnv("TWITCH_CLIENT_SECRET")}\"")
+    signingConfigs {
+        val ksPath = keystoreProps.getProperty("storeFile")
+        if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            // Optional local convenience for debug builds only (never bundled into release APKs)
+            buildConfigField("String", "TWITCH_CLIENT_ID", "\"${localOrEnv("TWITCH_CLIENT_ID")}\"")
+            buildConfigField("String", "TWITCH_CLIENT_SECRET", "\"${localOrEnv("TWITCH_CLIENT_SECRET")}\"")
+        }
         release {
-            isMinifyEnabled = false
+            // Release APKs intentionally ship with empty credentials; users enter their own keys on first launch
+            buildConfigField("String", "TWITCH_CLIENT_ID", "\"\"")
+            buildConfigField("String", "TWITCH_CLIENT_SECRET", "\"\"")
+
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
