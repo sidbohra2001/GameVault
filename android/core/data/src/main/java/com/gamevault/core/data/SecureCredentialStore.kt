@@ -18,6 +18,18 @@ data class TwitchCredentials(
         get() = clientId.isNotBlank() && clientSecret.isNotBlank()
 }
 
+data class SteamCredentials(
+    val apiKey: String,
+    val steamIdInput: String,
+    val resolvedSteamId64: String = "",
+    val personaName: String = "",
+    val avatarUrl: String = "",
+    val profileUrl: String = ""
+) {
+    val isComplete: Boolean
+        get() = apiKey.isNotBlank() && steamIdInput.isNotBlank()
+}
+
 /**
  * Encrypts and stores Twitch Client-ID and Client-Secret locally on-device using
  * Android Keystore (AES-256-GCM). Plaintext values are never written to disk or logged.
@@ -65,6 +77,53 @@ class SecureCredentialStore(
         prefs.edit()
             .remove(KEY_CLIENT_ID)
             .remove(KEY_CLIENT_SECRET)
+            .apply()
+    }
+
+    fun loadSteamCredentials(): SteamCredentials? {
+        val apiKey = decrypt(prefs.getString(KEY_STEAM_API_KEY, null)) ?: return null
+        val steamInput = decrypt(prefs.getString(KEY_STEAM_ID_INPUT, null)) ?: return null
+        if (apiKey.isBlank() || steamInput.isBlank()) return null
+        val id64 = decrypt(prefs.getString(KEY_STEAM_ID64, null)).orEmpty()
+        val persona = decrypt(prefs.getString(KEY_STEAM_PERSONA, null)).orEmpty()
+        val avatar = decrypt(prefs.getString(KEY_STEAM_AVATAR, null)).orEmpty()
+        val profileUrl = decrypt(prefs.getString(KEY_STEAM_PROFILE_URL, null)).orEmpty()
+        return SteamCredentials(apiKey, steamInput, id64, persona, avatar, profileUrl)
+    }
+
+    fun hasSteamCredentials(): Boolean = loadSteamCredentials()?.isComplete == true
+
+    fun saveSteamCredentials(
+        apiKey: String,
+        steamIdInput: String,
+        resolvedSteamId64: String = "",
+        personaName: String = "",
+        avatarUrl: String = "",
+        profileUrl: String = ""
+    ) {
+        val cleanKey = apiKey.trim()
+        val cleanInput = steamIdInput.trim()
+        require(cleanKey.isNotEmpty() && cleanInput.isNotEmpty()) {
+            "Both Steam API Key and Steam Profile/ID are required."
+        }
+        val editor = prefs.edit()
+            .putString(KEY_STEAM_API_KEY, encrypt(cleanKey))
+            .putString(KEY_STEAM_ID_INPUT, encrypt(cleanInput))
+        if (resolvedSteamId64.isNotBlank()) editor.putString(KEY_STEAM_ID64, encrypt(resolvedSteamId64.trim()))
+        if (personaName.isNotBlank()) editor.putString(KEY_STEAM_PERSONA, encrypt(personaName.trim()))
+        if (avatarUrl.isNotBlank()) editor.putString(KEY_STEAM_AVATAR, encrypt(avatarUrl.trim()))
+        if (profileUrl.isNotBlank()) editor.putString(KEY_STEAM_PROFILE_URL, encrypt(profileUrl.trim()))
+        editor.apply()
+    }
+
+    fun clearSteamCredentials() {
+        prefs.edit()
+            .remove(KEY_STEAM_API_KEY)
+            .remove(KEY_STEAM_ID_INPUT)
+            .remove(KEY_STEAM_ID64)
+            .remove(KEY_STEAM_PERSONA)
+            .remove(KEY_STEAM_AVATAR)
+            .remove(KEY_STEAM_PROFILE_URL)
             .apply()
     }
 
@@ -117,5 +176,11 @@ class SecureCredentialStore(
         private const val GCM_TAG_BITS = 128
         private const val KEY_CLIENT_ID = "enc_twitch_client_id"
         private const val KEY_CLIENT_SECRET = "enc_twitch_client_secret"
+        private const val KEY_STEAM_API_KEY = "enc_steam_api_key"
+        private const val KEY_STEAM_ID_INPUT = "enc_steam_id_input"
+        private const val KEY_STEAM_ID64 = "enc_steam_id64"
+        private const val KEY_STEAM_PERSONA = "enc_steam_persona"
+        private const val KEY_STEAM_AVATAR = "enc_steam_avatar"
+        private const val KEY_STEAM_PROFILE_URL = "enc_steam_profile_url"
     }
 }

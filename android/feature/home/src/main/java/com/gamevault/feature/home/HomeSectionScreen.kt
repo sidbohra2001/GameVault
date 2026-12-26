@@ -30,6 +30,7 @@ import com.gamevault.core.model.CurrencyRate
 import com.gamevault.core.model.DiscoverSection
 import com.gamevault.core.model.GamePriceInfo
 import com.gamevault.core.model.GameSummary
+import com.gamevault.core.model.normalizeGameTitleKey
 import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.ErrorBanner
 import com.gamevault.core.ui.components.GameCard
@@ -53,6 +54,7 @@ fun HomeSectionScreen(
     categorizedIds: Set<Long>,
     priceMap: Map<String, GamePriceInfo?>,
     currencyRate: CurrencyRate,
+    steamOwnedKeys: Set<String> = emptySet(),
     onBack: () -> Unit,
     onLoadMore: () -> Unit,
     onRetry: () -> Unit,
@@ -133,7 +135,8 @@ fun HomeSectionScreen(
                         onToggleFavorite = { onToggleFavorite(game) },
                         onOpenLists = { onOpenLists(game) },
                         priceLabel = price?.cardPriceLabel(currencyRate),
-                        isDiscounted = (price?.bestSavingsPercent ?: 0) > 0 || price?.isFreeToPlay == true
+                        isDiscounted = (price?.bestSavingsPercent ?: 0) > 0 || price?.isFreeToPlay == true,
+                        isOwnedOnSteam = steamOwnedKeys.contains(normalizeGameTitleKey(game.title))
                     )
                 }
                 if (state.hasNext) {

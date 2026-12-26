@@ -68,6 +68,8 @@ import com.gamevault.core.model.CurrencyRate
 import com.gamevault.core.model.GameDetail
 import com.gamevault.core.model.GamePriceInfo
 import com.gamevault.core.model.GameSummary
+import com.gamevault.core.model.SteamPlayData
+import com.gamevault.core.model.normalizeGameTitleKey
 import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.GameCard
 import com.gamevault.core.ui.components.GlassCard
@@ -81,6 +83,8 @@ data class DetailUiState(
     val priceDiagnostic: String? = null,
     val isPriceRetryable: Boolean = false,
     val isPriceLoading: Boolean = false,
+    val steamPlayData: SteamPlayData? = null,
+    val isAchievementsLoading: Boolean = false,
     val error: String? = null
 )
 
@@ -102,7 +106,8 @@ fun DetailScreen(
     onSimilarGameClick: (GameSummary) -> Unit,
     modifier: Modifier = Modifier,
     priceMap: Map<String, GamePriceInfo?> = emptyMap(),
-    currencyRate: CurrencyRate = CurrencyRate()
+    currencyRate: CurrencyRate = CurrencyRate(),
+    steamOwnedKeys: Set<String> = emptySet()
 ) {
     val context = LocalContext.current
     var galleryStartIndex by remember { mutableStateOf<Int?>(null) }
@@ -302,7 +307,17 @@ fun DetailScreen(
                         }
                     }
 
-                    // PC Pricing, Benchmark Rate Graph & Store Comparison (via CheapShark)
+                    // Steam Play Data (only shown when owned in user's connected Steam Library)
+                    state.steamPlayData?.let { playData ->
+                        item {
+                            SteamPlayDataCard(
+                                playData = playData,
+                                isAchievementsLoading = state.isAchievementsLoading
+                            )
+                        }
+                    }
+
+                    // PC Pricing, Benchmark Rate Graph & Store Comparison (via Steam-first hybrid)
                     item {
                         PriceChartCard(
                             priceInfo = state.priceInfo,
@@ -463,6 +478,7 @@ fun DetailScreen(
                                             onOpenLists = { onOpenLists(similar) },
                                             priceLabel = simPrice?.cardPriceLabel(currencyRate),
                                             isDiscounted = (simPrice?.bestSavingsPercent ?: 0) > 0 || simPrice?.isFreeToPlay == true,
+                                            isOwnedOnSteam = steamOwnedKeys.contains(normalizeGameTitleKey(similar.title)),
                                             modifier = Modifier.width(148.dp)
                                         )
                                     }

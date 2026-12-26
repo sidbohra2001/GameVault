@@ -162,6 +162,67 @@ data class GamePriceInfo(
     }
 }
 
+data class SteamAccountProfile(
+    val steamId64: String,
+    val personaName: String,
+    val avatarUrl: String = "",
+    val profileUrl: String = ""
+)
+
+data class SteamOwnedGame(
+    val appId: String,
+    val name: String,
+    val playtimeForeverMin: Int = 0,
+    val playtime2WeeksMin: Int = 0,
+    val lastPlayedEpochSec: Long = 0L,
+    val iconHash: String = "",
+    val resolvedPosterUrl: String = "",
+    val resolvedHeaderUrl: String = ""
+) {
+    val iconUrl: String
+        get() = if (iconHash.isBlank()) "" else {
+            "https://media.steampowered.com/steamcommunity/public/images/apps/$appId/$iconHash.jpg"
+        }
+
+    val capsuleUrl: String
+        get() = resolvedPosterUrl.ifBlank {
+            "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/$appId/library_600x900.jpg"
+        }
+
+    /** Ordered high-res fallback URLs: exact hashed Steam poster -> legacy 600x900 -> HD capsule -> header art. */
+    val posterCandidates: List<String>
+        get() = buildList {
+            if (resolvedPosterUrl.isNotBlank()) add(resolvedPosterUrl)
+            add("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/$appId/library_600x900.jpg")
+            add("https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/library_600x900.jpg")
+            if (resolvedHeaderUrl.isNotBlank()) add(resolvedHeaderUrl)
+            add("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/$appId/capsule_616x353.jpg")
+            add("https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/capsule_616x353.jpg")
+            add("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/$appId/header.jpg")
+            add("https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/header.jpg")
+        }.distinct()
+}
+
+data class SteamAchievementsSummary(
+    val unlocked: Int,
+    val total: Int
+)
+
+data class SteamPlayData(
+    val ownedGame: SteamOwnedGame,
+    val achievements: SteamAchievementsSummary? = null
+)
+
+fun normalizeGameTitleKey(title: String): String {
+    val noAccents = java.text.Normalizer.normalize(title, java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
+    return noAccents.lowercase(java.util.Locale.US)
+        .replace(Regex("[™®:]"), " ")
+        .replace(Regex("[^a-z0-9\\s]"), "")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+}
+
 data class LibraryGame(
     val game: GameSummary,
     val isFavorite: Boolean,

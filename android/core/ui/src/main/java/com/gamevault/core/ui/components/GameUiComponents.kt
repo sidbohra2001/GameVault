@@ -11,6 +11,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,16 +60,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -78,7 +83,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.gamevault.core.model.GameSummary
+import com.gamevault.core.model.SteamOwnedGame
 import com.gamevault.core.model.UserCategory
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 val CategoryColors = listOf(
@@ -100,6 +108,36 @@ fun categoryIconFor(key: String): ImageVector = when (key.lowercase()) {
     else -> Icons.Rounded.Folder
 }
 
+/** Crisp geometric Steam emblem (piston/crank) rendered natively without external assets. */
+@Composable
+fun SteamLogoIcon(
+    tint: Color = Color.White,
+    modifier: Modifier = Modifier.size(16.dp)
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.11f, cap = StrokeCap.Round)
+        // Outer ring
+        drawCircle(
+            color = tint,
+            radius = w * 0.44f,
+            center = Offset(w * 0.50f, h * 0.50f),
+            style = Stroke(width = w * 0.09f)
+        )
+        // Upper-right gear circle
+        val topCenter = Offset(w * 0.64f, h * 0.37f)
+        drawCircle(color = tint, radius = w * 0.15f, center = topCenter, style = Stroke(width = w * 0.085f))
+        drawCircle(color = tint, radius = w * 0.06f, center = topCenter)
+        // Lower-left pivot circle
+        val botCenter = Offset(w * 0.37f, h * 0.63f)
+        drawCircle(color = tint, radius = w * 0.105f, center = botCenter, style = Stroke(width = w * 0.08f))
+        // Connecting crank arm + left stem
+        drawLine(color = tint, start = Offset(w * 0.43f, h * 0.56f), end = Offset(w * 0.55f, h * 0.45f), strokeWidth = w * 0.13f, cap = StrokeCap.Round)
+        drawLine(color = tint, start = Offset(w * 0.08f, h * 0.52f), end = botCenter, strokeWidth = stroke.width, cap = StrokeCap.Round)
+    }
+}
+
 @Composable
 fun GameCard(
     game: GameSummary,
@@ -110,7 +148,8 @@ fun GameCard(
     onOpenLists: () -> Unit,
     modifier: Modifier = Modifier,
     priceLabel: String? = null,
-    isDiscounted: Boolean = false
+    isDiscounted: Boolean = false,
+    isOwnedOnSteam: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     val heartScale by animateFloatAsState(
@@ -188,6 +227,28 @@ fun GameCard(
                     }
                 }
 
+                // Steam library ownership pill (bottom-end corner)
+                if (isOwnedOnSteam) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF1B2838).copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, Color(0xFF66C0F4).copy(alpha = 0.65f))
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            SteamLogoIcon(
+                                tint = Color(0xFF66C0F4),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                }
+
                 // Quick Favorite & Save-to-Lists pills
                 Column(
                     modifier = Modifier
@@ -251,6 +312,190 @@ fun GameCard(
                 }
                 Text(
                     text = meta,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** Sleek Steam-library owned game card matching GameCard dimensions and frosted glass style. */
+@Composable
+fun SteamOwnedGameCard(
+    steamGame: SteamOwnedGame,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    fallbackVerticalCoverUrl: String? = null
+) {
+    val playtimeLabel = when {
+        steamGame.playtimeForeverMin <= 0 -> "Unplayed"
+        steamGame.playtimeForeverMin < 60 -> "${steamGame.playtimeForeverMin}m"
+        steamGame.playtimeForeverMin >= 6000 -> String.format(Locale.US, "%.0fh", steamGame.playtimeForeverMin / 60.0)
+        else -> String.format(Locale.US, "%.1fh", steamGame.playtimeForeverMin / 60.0)
+    }
+    val subtitle = if (steamGame.lastPlayedEpochSec > 0L) {
+        val d = SimpleDateFormat("d MMM yy", Locale.US).format(Date(steamGame.lastPlayedEpochSec * 1000L))
+        "Played $d"
+    } else {
+        "Not played yet"
+    }
+
+    val candidates = remember(steamGame.appId, steamGame.resolvedPosterUrl, steamGame.resolvedHeaderUrl, fallbackVerticalCoverUrl) {
+        buildList {
+            // Exact hashed Steam vertical poster from IStoreBrowseService (fixes 2025/2026+ games like F1 25!)
+            if (steamGame.resolvedPosterUrl.isNotBlank()) add(steamGame.resolvedPosterUrl)
+            // Legacy unhashed Steam vertical 600x900 posters
+            add("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamGame.appId}/library_600x900.jpg")
+            add("https://cdn.cloudflare.steamstatic.com/steam/apps/${steamGame.appId}/library_600x900.jpg")
+            // Cached IGDB vertical cover if available
+            if (!fallbackVerticalCoverUrl.isNullOrBlank()) {
+                add(fallbackVerticalCoverUrl)
+            }
+            // High-res Steam landscape art fallbacks
+            if (steamGame.resolvedHeaderUrl.isNotBlank()) add(steamGame.resolvedHeaderUrl)
+            add("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamGame.appId}/capsule_616x353.jpg")
+            add("https://cdn.cloudflare.steamstatic.com/steam/apps/${steamGame.appId}/capsule_616x353.jpg")
+            add("https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${steamGame.appId}/header.jpg")
+            add("https://cdn.cloudflare.steamstatic.com/steam/apps/${steamGame.appId}/header.jpg")
+        }.distinct()
+    }
+    var candidateIdx by remember(steamGame.appId, steamGame.resolvedPosterUrl, fallbackVerticalCoverUrl) { mutableIntStateOf(0) }
+    val currentUrl = candidates.getOrNull(candidateIdx)
+    val isVerticalPoster = currentUrl != null && (
+        currentUrl.contains("library_capsule") ||
+            currentUrl.contains("library_600x900") ||
+            currentUrl.contains("t_cover_big")
+    )
+    val canBlur = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+
+    GlassCard(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        elevation = 3.dp,
+        onClick = onClick
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(3f / 4f)
+                    .background(Color(0xFF1B2838))
+            ) {
+                SteamLogoIcon(
+                    tint = Color(0xFF66C0F4).copy(alpha = 0.35f),
+                    modifier = Modifier
+                        .size(46.dp)
+                        .align(Alignment.Center)
+                )
+                if (!currentUrl.isNullOrBlank()) {
+                    androidx.compose.runtime.key(currentUrl) {
+                        if (isVerticalPoster) {
+                        AsyncImage(
+                            model = currentUrl,
+                            contentDescription = steamGame.name,
+                            contentScale = ContentScale.Crop,
+                            onError = {
+                                if (candidateIdx < candidates.lastIndex) {
+                                    candidateIdx += 1
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else if (canBlur) {
+                        // Full-bleed blurred backdrop + crisp uncropped foreground so landscape art fills the whole card cleanly
+                        AsyncImage(
+                            model = currentUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .blur(18.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.25f))
+                        )
+                        AsyncImage(
+                            model = currentUrl,
+                            contentDescription = steamGame.name,
+                            contentScale = ContentScale.FillWidth,
+                            onError = {
+                                if (candidateIdx < candidates.lastIndex) {
+                                    candidateIdx += 1
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.Center)
+                        )
+                    } else {
+                        // Pre-Android 12: fill entire card cleanly with Crop
+                        AsyncImage(
+                            model = currentUrl,
+                            contentDescription = steamGame.name,
+                            contentScale = ContentScale.Crop,
+                            onError = {
+                                if (candidateIdx < candidates.lastIndex) {
+                                    candidateIdx += 1
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    }
+                }
+                // Playtime badge (top-start)
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.72f)
+                ) {
+                    Text(
+                        text = playtimeLabel,
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        maxLines = 1
+                    )
+                }
+                // Steam ownership emblem (bottom-end)
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFF1B2838).copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, Color(0xFF66C0F4).copy(alpha = 0.65f))
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        SteamLogoIcon(
+                            tint = Color(0xFF66C0F4),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
+                Text(
+                    text = steamGame.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

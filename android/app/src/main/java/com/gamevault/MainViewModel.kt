@@ -12,13 +12,18 @@ import com.gamevault.core.model.GameSummary
 import java.util.Locale
 import com.gamevault.core.model.LibraryGame
 import com.gamevault.core.model.SearchSort
+import com.gamevault.core.model.SteamAccountProfile
+import com.gamevault.core.model.SteamOwnedGame
+import com.gamevault.core.model.SteamPlayData
 import com.gamevault.core.model.ThemeMode
 import com.gamevault.core.model.UserCategory
+import com.gamevault.core.model.normalizeGameTitleKey
 import com.gamevault.feature.detail.DetailUiState
 import com.gamevault.feature.home.HomeUiState
 import com.gamevault.feature.home.SectionUiState
 import com.gamevault.feature.search.SearchUiState
 import com.gamevault.feature.settings.HealthCheckState
+import com.gamevault.feature.settings.SteamAccountState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,6 +91,35 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _showCredentialEditor = MutableStateFlow(false)
     val showCredentialEditor: StateFlow<Boolean> = _showCredentialEditor.asStateFlow()
 
+    // Standalone Steam Account & Library state
+    private val initialSteamCreds = container.credentialStore.loadSteamCredentials()
+    private val _steamState = MutableStateFlow(
+        SteamAccountState(
+            isConnected = initialSteamCreds?.isComplete == true,
+            profile = initialSteamCreds?.takeIf { it.resolvedSteamId64.isNotBlank() }?.let {
+                SteamAccountProfile(
+                    steamId64 = it.resolvedSteamId64,
+                    personaName = it.personaName.ifBlank { "Steam User" },
+                    avatarUrl = it.avatarUrl,
+                    profileUrl = it.profileUrl
+                )
+            }
+        )
+    )
+    val steamState: StateFlow<SteamAccountState> = _steamState.asStateFlow()
+
+    private val _showSteamSetup = MutableStateFlow(false)
+    val showSteamSetup: StateFlow<Boolean> = _showSteamSetup.asStateFlow()
+
+    private val _steamOwnedByKey = MutableStateFlow<Map<String, SteamOwnedGame>>(emptyMap())
+    private val _steamOwnedGames = MutableStateFlow<List<SteamOwnedGame>>(emptyList())
+    val steamOwnedGames: StateFlow<List<SteamOwnedGame>> = _steamOwnedGames.asStateFlow()
+    private val _steamOwnedKeys = MutableStateFlow<Set<String>>(emptySet())
+    val steamOwnedKeys: StateFlow<Set<String>> = _steamOwnedKeys.asStateFlow()
+
+    val savedSteamIdInput: String
+        get() = container.credentialStore.loadSteamCredentials()?.steamIdInput.orEmpty()
+
     private var searchJob: Job? = null
     private var priceRetryJob: Job? = null
 
@@ -109,6 +143,9 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             loadHome(isRefresh = false)
             loadFilters()
             executeSearch(page = 0, append = false, recordSearch = false)
+        }
+        if (container.credentialStore.hasSteamCredentials()) {
+            syncSteamLibrary()
         }
     }
 
@@ -374,15 +411,22 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             _detailState.value = DetailUiState(isLoading = true, isPriceLoading = true)
             container.gameRepository.getGameDetail(gameId)
                 .onSuccess { detail ->
+                    val ownedMatch = _steamOwnedByKey.value[normalizeGameTitleKey(detail.title)]
                     _detailState.value = DetailUiState(
                         isLoading = false,
                         detail = detail,
-                        isPriceLoading = true
+                        isPriceLoading = true,
+                        steamPlayData = ownedMatch?.let { SteamPlayData(ownedGame = it) },
+                        isAchievementsLoading = ownedMatch != null
                     )
+                    // Load Steam achievements in background for owned games
+                    if (ownedMatch != null) {
+                        loadSteamAchievementsFor(gameId, ownedMatch.appId)
+                    }
                     // Prefetch a few similar games gently without tripping rate limits
                     prefetchPricesFor(detail.similarGames.map { it.title }.take(4))
 
-                    // Load CheapShark details + official Steam regional price (with Steam storesearch fallback) + Room history
+                    // Load Steam-first hybrid pricing + Room history
                     loadPricingFor(gameId, detail.title, allowAutoRetry = true)
                 }
                 .onFailure { ex ->
@@ -648,6 +692,284 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     fun closeCredentialEditor() {
         _showCredentialEditor.value = false
+    }
+
+    fun openSteamSetup() {
+        _showSteamSetup.value = true
+    }
+
+    fun closeSteamSetup() {
+        _showSteamSetup.value = false
+    }
+
+    fun saveSteamCredentialsAndSync(steamIdInput: String, apiKey: String) {
+        viewModelScope.launch {
+            container.credentialStore.saveSteamCredentials(
+                apiKey = apiKey,
+                steamIdInput = steamIdInput
+            )
+            _showSteamSetup.value = false
+            _steamState.update { it.copy(isConnected = true, error = null) }
+            syncSteamLibrary()
+        }
+    }
+
+    fun syncSteamLibrary() {
+        val creds = container.credentialStore.loadSteamCredentials() ?: return
+        if (_steamState.value.isSyncing) return
+        viewModelScope.launch {
+            _steamState.update {
+                it.copy(
+                    isConnected = true,
+                    isSyncing = true,
+                    syncSynced = 0,
+                    syncTotal = 0,
+                    syncStage = "Connecting to Steam…",
+                    error = null
+                )
+            }
+            runCatching {
+                container.steamLibraryClient.syncAccountAndLibrary(
+                    apiKey = creds.apiKey,
+                    steamIdInput = creds.steamIdInput,
+                    onProgress = { synced, total, stage ->
+                        _steamState.update {
+                            it.copy(syncSynced = synced, syncTotal = total, syncStage = stage)
+                        }
+                    }
+                )
+            }.onSuccess { result ->
+                // Persist resolved profile metadata encrypted alongside credentials
+                container.credentialStore.saveSteamCredentials(
+                    apiKey = creds.apiKey,
+                    steamIdInput = creds.steamIdInput,
+                    resolvedSteamId64 = result.profile.steamId64,
+                    personaName = result.profile.personaName,
+                    avatarUrl = result.profile.avatarUrl,
+                    profileUrl = result.profile.profileUrl
+                )
+                val total = result.ownedGames.size
+                val byKey = mutableMapOf<String, SteamOwnedGame>()
+                val batchSize = 25
+                result.ownedGames.forEachIndexed { idx, game ->
+                    byKey[normalizeGameTitleKey(game.name)] = game
+                    val count = idx + 1
+                    if (count % batchSize == 0 || count == total) {
+                        _steamState.update {
+                            it.copy(
+                                syncSynced = count,
+                                syncTotal = total,
+                                syncStage = "Syncing Steam games…"
+                            )
+                        }
+                        if (count < total) delay(16L)
+                    }
+                }
+                _steamOwnedByKey.value = byKey
+                _steamOwnedGames.value = result.ownedGames
+                _steamOwnedKeys.value = byKey.keys
+                _steamState.value = SteamAccountState(
+                    isConnected = true,
+                    profile = result.profile,
+                    ownedGamesCount = total,
+                    isSyncing = false,
+                    syncSynced = total,
+                    syncTotal = total,
+                    syncStage = "Synced $total games",
+                    error = null
+                )
+                // If a detail game is currently open and matches an owned game, attach play data immediately
+                val openId = _selectedGameId.value
+                val openTitle = _detailState.value.detail?.title
+                if (openId != null && !openTitle.isNullOrBlank()) {
+                    val match = byKey[normalizeGameTitleKey(openTitle)]
+                    if (match != null) {
+                        _detailState.update {
+                            it.copy(
+                                steamPlayData = SteamPlayData(ownedGame = match),
+                                isAchievementsLoading = true
+                            )
+                        }
+                        loadSteamAchievementsFor(openId, match.appId)
+                    }
+                }
+            }.onFailure { ex ->
+                _steamState.update {
+                    it.copy(
+                        isSyncing = false,
+                        syncSynced = 0,
+                        syncTotal = 0,
+                        syncStage = "",
+                        error = formatError(
+                            ex,
+                            debugFallback = "Steam library sync failed",
+                            releaseMessage = "Couldn't sync your account library. Check your key and profile privacy settings."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun logoutSteam() {
+        container.credentialStore.clearSteamCredentials()
+        _steamOwnedByKey.value = emptyMap()
+        _steamOwnedGames.value = emptyList()
+        _steamOwnedKeys.value = emptySet()
+        _steamState.value = SteamAccountState()
+        _detailState.update {
+            it.copy(steamPlayData = null, isAchievementsLoading = false)
+        }
+    }
+
+    /**
+     * Opens GameVault detail view for ANY owned Steam game.
+     * 1) Checks local cache by normalized title key.
+     * 2) Tries IGDB search with original + cleaned title variants.
+     * 3) If IGDB has no entry (e.g. tools/soundtracks/delisted), opens a clean in-app Steam detail view
+     *    so tapping an owned Steam card never fails silently.
+     */
+    fun openSteamOwnedGame(steamGame: SteamOwnedGame) {
+        val targetKey = normalizeGameTitleKey(steamGame.name)
+        val cachedMatch = libraryGames.value.firstOrNull {
+            normalizeGameTitleKey(it.game.title) == targetKey
+        }
+        if (cachedMatch != null) {
+            openGameDetail(cachedMatch.game.id)
+            return
+        }
+
+        val syntheticId = -steamGame.appId.toLongOrNull().let { if (it == null || it == 0L) steamGame.name.hashCode().toLong() else kotlin.math.abs(it) }
+        priceRetryJob?.cancel()
+        _selectedGameId.value = syntheticId
+        _detailState.value = DetailUiState(
+            isLoading = true,
+            isPriceLoading = true,
+            steamPlayData = SteamPlayData(ownedGame = steamGame),
+            isAchievementsLoading = true
+        )
+
+        viewModelScope.launch {
+            val queries = buildSteamSearchVariants(steamGame.name)
+            var matchedIgdbId: Long? = null
+            for (q in queries) {
+                val res = container.gameRepository.searchGames(
+                    query = q,
+                    genreId = null,
+                    platformId = null,
+                    year = null,
+                    sort = SearchSort.POPULAR,
+                    page = 0,
+                    size = 8,
+                    recordSearch = false
+                ).getOrNull()
+                val candidates = res?.items.orEmpty()
+                if (candidates.isEmpty()) continue
+                val names = candidates.map { it.title }
+                val idx = com.gamevault.core.network.CheapSharkClient.pickBestMatchIndex(q, names)
+                    ?: com.gamevault.core.network.CheapSharkClient.pickBestMatchIndex(steamGame.name, names)
+                    ?: candidates.indices.maxByOrNull { i ->
+                        tokenOverlapScore(q, candidates[i].title)
+                    }?.takeIf { i -> tokenOverlapScore(q, candidates[i].title) >= 0.5 }
+                if (idx != null) {
+                    matchedIgdbId = candidates[idx].id
+                    break
+                }
+            }
+
+            if (_selectedGameId.value != syntheticId) return@launch
+
+            if (matchedIgdbId != null) {
+                _selectedGameId.value = matchedIgdbId
+                loadDetail(matchedIgdbId)
+                return@launch
+            }
+
+            // Guaranteed in-app fallback using Steam Store metadata + owned Steam play data
+            val meta = container.steamLibraryClient.fetchBasicMetadata(steamGame.appId)
+            if (_selectedGameId.value != syntheticId) return@launch
+
+            val fallbackDetail = com.gamevault.core.model.GameDetail(
+                id = syntheticId,
+                title = steamGame.name,
+                coverUrl = steamGame.resolvedPosterUrl.ifBlank { steamGame.capsuleUrl },
+                backdropUrl = meta?.headerImage?.ifBlank { steamGame.resolvedHeaderUrl.ifBlank { steamGame.capsuleUrl } }
+                    ?: steamGame.resolvedHeaderUrl.ifBlank { steamGame.capsuleUrl },
+                releaseDate = meta?.releaseDate ?: "Steam",
+                releaseYear = meta?.releaseDate?.let { Regex("\\d{4}").find(it)?.value?.toIntOrNull() },
+                summary = meta?.shortDescription.orEmpty(),
+                genres = meta?.genres.orEmpty(),
+                platforms = listOf("PC"),
+                developers = meta?.developers.orEmpty(),
+                publishers = meta?.publishers.orEmpty(),
+                websiteUrl = "https://store.steampowered.com/app/${steamGame.appId}/"
+            )
+            _detailState.value = DetailUiState(
+                isLoading = false,
+                detail = fallbackDetail,
+                isPriceLoading = true,
+                steamPlayData = SteamPlayData(ownedGame = steamGame),
+                isAchievementsLoading = true
+            )
+            loadSteamAchievementsFor(syntheticId, steamGame.appId)
+            loadPricingFor(syntheticId, steamGame.name, allowAutoRetry = true)
+        }
+    }
+
+    private fun buildSteamSearchVariants(rawTitle: String): List<String> {
+        val clean = rawTitle
+            .replace(Regex("[™®©]"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val variants = linkedSetOf<String>()
+        if (clean.isNotEmpty()) variants.add(clean)
+        if (clean.contains(":")) variants.add(clean.substringBefore(":").trim())
+        if (clean.contains("/")) variants.add(clean.substringBefore("/").trim())
+        if (clean.contains(" - ")) variants.add(clean.substringBefore(" - ").trim())
+        val strippedEditions = clean
+            .replace(
+                Regex("\\b(legacy|enhanced|remastered|definitive edition|complete edition|goty|game of the year|edition|directors cut|director's cut|anniversary)\\b", RegexOption.IGNORE_CASE),
+                ""
+            )
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (strippedEditions.length >= 2) variants.add(strippedEditions)
+        return variants.filter { it.isNotBlank() }
+    }
+
+    private fun tokenOverlapScore(a: String, b: String): Double {
+        val ta = normalizeGameTitleKey(a).split(" ").filter { it.length > 1 }.toSet()
+        val tb = normalizeGameTitleKey(b).split(" ").filter { it.length > 1 }.toSet()
+        if (ta.isEmpty() || tb.isEmpty()) return 0.0
+        return ta.intersect(tb).size.toDouble() / ta.size.toDouble()
+    }
+
+    private fun loadSteamAchievementsFor(gameId: Long, appId: String) {
+        val creds = container.credentialStore.loadSteamCredentials() ?: run {
+            _detailState.update { if (_selectedGameId.value == gameId) it.copy(isAchievementsLoading = false) else it }
+            return
+        }
+        val steamId64 = _steamState.value.profile?.steamId64?.takeIf { it.isNotBlank() }
+            ?: creds.resolvedSteamId64.takeIf { it.isNotBlank() }
+            ?: run {
+                _detailState.update { if (_selectedGameId.value == gameId) it.copy(isAchievementsLoading = false) else it }
+                return
+            }
+        viewModelScope.launch {
+            val summary = container.steamLibraryClient.fetchAchievements(
+                apiKey = creds.apiKey,
+                steamId64 = steamId64,
+                appId = appId
+            )
+            if (_selectedGameId.value == gameId) {
+                _detailState.update { state ->
+                    state.copy(
+                        steamPlayData = state.steamPlayData?.copy(achievements = summary),
+                        isAchievementsLoading = false
+                    )
+                }
+            }
+        }
     }
 
     fun saveTwitchCredentials(clientId: String, clientSecret: String) {

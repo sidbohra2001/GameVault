@@ -52,6 +52,7 @@ import com.gamevault.core.model.DiscoverFeed
 import com.gamevault.core.model.DiscoverSection
 import com.gamevault.core.model.GamePriceInfo
 import com.gamevault.core.model.GameSummary
+import com.gamevault.core.model.normalizeGameTitleKey
 import java.util.Locale
 import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.ErrorBanner
@@ -83,7 +84,8 @@ fun HomeScreen(
     onOpenLists: (GameSummary) -> Unit,
     modifier: Modifier = Modifier,
     priceMap: Map<String, GamePriceInfo?> = emptyMap(),
-    currencyRate: CurrencyRate = CurrencyRate()
+    currencyRate: CurrencyRate = CurrencyRate(),
+    steamOwnedKeys: Set<String> = emptySet()
 ) {
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -153,6 +155,7 @@ fun HomeScreen(
                         isWideScreen = isWideScreen,
                         priceMap = priceMap,
                         currencyRate = currencyRate,
+                        steamOwnedKeys = steamOwnedKeys,
                         onSeeAll = { onSeeAll(DiscoverSection.TRENDING) },
                         onGameClick = onGameClick,
                         onToggleFavorite = onToggleFavorite,
@@ -169,6 +172,7 @@ fun HomeScreen(
                         isWideScreen = isWideScreen,
                         priceMap = priceMap,
                         currencyRate = currencyRate,
+                        steamOwnedKeys = steamOwnedKeys,
                         onSeeAll = { onSeeAll(DiscoverSection.TOP_RATED) },
                         onGameClick = onGameClick,
                         onToggleFavorite = onToggleFavorite,
@@ -185,6 +189,7 @@ fun HomeScreen(
                         isWideScreen = isWideScreen,
                         priceMap = priceMap,
                         currencyRate = currencyRate,
+                        steamOwnedKeys = steamOwnedKeys,
                         onSeeAll = { onSeeAll(DiscoverSection.UPCOMING) },
                         onGameClick = onGameClick,
                         onToggleFavorite = onToggleFavorite,
@@ -201,6 +206,7 @@ fun HomeScreen(
                         isWideScreen = isWideScreen,
                         priceMap = priceMap,
                         currencyRate = currencyRate,
+                        steamOwnedKeys = steamOwnedKeys,
                         onSeeAll = { onSeeAll(DiscoverSection.RECENT) },
                         onGameClick = onGameClick,
                         onToggleFavorite = onToggleFavorite,
@@ -408,6 +414,7 @@ private fun GameCarouselSection(
     isWideScreen: Boolean,
     priceMap: Map<String, GamePriceInfo?>,
     currencyRate: CurrencyRate,
+    steamOwnedKeys: Set<String>,
     onSeeAll: () -> Unit,
     onGameClick: (GameSummary) -> Unit,
     onToggleFavorite: (GameSummary) -> Unit,
@@ -452,6 +459,7 @@ private fun GameCarouselSection(
                     onOpenLists = { onOpenLists(game) },
                     priceLabel = price?.cardPriceLabel(currencyRate),
                     isDiscounted = (price?.bestSavingsPercent ?: 0) > 0 || price?.isFreeToPlay == true,
+                    isOwnedOnSteam = steamOwnedKeys.contains(normalizeGameTitleKey(game.title)),
                     modifier = Modifier.width(cardWidth)
                 )
             }

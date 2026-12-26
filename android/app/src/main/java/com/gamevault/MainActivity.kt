@@ -38,15 +38,23 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -59,6 +67,7 @@ import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,6 +87,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gamevault.core.model.ThemeMode
 import com.gamevault.core.ui.components.AmbientGlassBackdrop
 import com.gamevault.core.ui.components.SaveToListsBottomSheet
+import com.gamevault.core.ui.components.SteamLogoIcon
 import com.gamevault.core.ui.components.glassBorderStroke
 import com.gamevault.core.ui.components.glassFillBrush
 import com.gamevault.core.ui.components.glassFrostSheenBrush
@@ -86,9 +96,11 @@ import com.gamevault.core.ui.theme.GameVaultTheme
 import com.gamevault.feature.detail.DetailScreen
 import com.gamevault.feature.home.HomeScreen
 import com.gamevault.feature.home.HomeSectionScreen
+import com.gamevault.feature.library.AccountsScreen
 import com.gamevault.feature.library.LibraryScreen
 import com.gamevault.feature.search.SearchScreen
 import com.gamevault.feature.settings.SettingsScreen
+import com.gamevault.feature.settings.SteamCredentialsSetupScreen
 import com.gamevault.feature.settings.TwitchCredentialsSetupScreen
 
 enum class TopTab(
@@ -99,6 +111,7 @@ enum class TopTab(
     HOME("Home", Icons.Rounded.Home, Icons.Outlined.Home),
     EXPLORE("Explore", Icons.Rounded.Explore, Icons.Outlined.Explore),
     LIBRARY("Library", Icons.Rounded.Bookmarks, Icons.Outlined.Bookmarks),
+    ACCOUNTS("Accounts", Icons.Rounded.AccountCircle, Icons.Outlined.AccountCircle),
     SETTINGS("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings)
 }
 
@@ -202,6 +215,11 @@ private fun GameVaultRoot(
     val hasCredentials by viewModel.hasCredentials.collectAsStateWithLifecycle()
     val hasStoredCredentials by viewModel.hasStoredCredentials.collectAsStateWithLifecycle()
     val showCredentialEditor by viewModel.showCredentialEditor.collectAsStateWithLifecycle()
+    val steamState by viewModel.steamState.collectAsStateWithLifecycle()
+    val showSteamSetup by viewModel.showSteamSetup.collectAsStateWithLifecycle()
+    val steamOwnedKeys by viewModel.steamOwnedKeys.collectAsStateWithLifecycle()
+    val steamOwnedGames by viewModel.steamOwnedGames.collectAsStateWithLifecycle()
+    var steamPromoDismissed by rememberSaveable { mutableStateOf(false) }
     val priceMap by viewModel.priceMap.collectAsStateWithLifecycle()
     val currencyRate by viewModel.currencyRate.collectAsStateWithLifecycle()
 
@@ -216,6 +234,21 @@ private fun GameVaultRoot(
                     onDismiss = if (showCredentialEditor && !needsSetupPrompt) {
                         { viewModel.closeCredentialEditor() }
                     } else null,
+                    modifier = Modifier.padding(setupPadding)
+                )
+            }
+        }
+        return
+    }
+
+    if (showSteamSetup) {
+        AmbientGlassBackdrop {
+            Scaffold(containerColor = Color.Transparent) { setupPadding ->
+                SteamCredentialsSetupScreen(
+                    isUpdating = steamState.isConnected,
+                    initialSteamIdInput = viewModel.savedSteamIdInput,
+                    onSubmit = viewModel::saveSteamCredentialsAndSync,
+                    onDismiss = viewModel::closeSteamSetup,
                     modifier = Modifier.padding(setupPadding)
                 )
             }
@@ -303,13 +336,24 @@ private fun GameVaultRoot(
                                 categories = categories,
                                 settings = settings,
                                 healthState = healthState,
+                                steamState = steamState,
                                 hasStoredCredentials = hasStoredCredentials,
                                 favoriteIds = favoriteIds,
                                 categorizedIds = categorizedIds,
                                 isWideScreen = true,
                                 priceMap = priceMap,
                                 currencyRate = currencyRate,
+                                steamOwnedKeys = steamOwnedKeys,
+                                steamOwnedGames = steamOwnedGames,
                                 onNavigateExplore = { activeTab = TopTab.EXPLORE },
+                                onOpenSteamLogin = {
+                                    steamPromoDismissed = true
+                                    activeTab = TopTab.SETTINGS
+                                    viewModel.openSteamSetup()
+                                },
+                                onOpenSettings = {
+                                    activeTab = TopTab.SETTINGS
+                                },
                                 viewModel = viewModel
                             )
                         }
@@ -338,6 +382,7 @@ private fun GameVaultRoot(
                                     useCloseButton = true,
                                     priceMap = priceMap,
                                     currencyRate = currencyRate,
+                                    steamOwnedKeys = steamOwnedKeys,
                                     onBack = { viewModel.clearSelectedGame() },
                                     onRetry = { viewModel.retryDetail() },
                                     onRetryPrice = { viewModel.retryPricing() },
@@ -362,6 +407,7 @@ private fun GameVaultRoot(
                             showBackButton = true,
                             priceMap = priceMap,
                             currencyRate = currencyRate,
+                            steamOwnedKeys = steamOwnedKeys,
                             onBack = { viewModel.clearSelectedGame() },
                             onRetry = { viewModel.retryDetail() },
                             onRetryPrice = { viewModel.retryPricing() },
@@ -380,17 +426,91 @@ private fun GameVaultRoot(
                             categories = categories,
                             settings = settings,
                             healthState = healthState,
+                            steamState = steamState,
                             hasStoredCredentials = hasStoredCredentials,
                             favoriteIds = favoriteIds,
                             categorizedIds = categorizedIds,
                             isWideScreen = useRail,
                             priceMap = priceMap,
                             currencyRate = currencyRate,
+                            steamOwnedKeys = steamOwnedKeys,
+                            steamOwnedGames = steamOwnedGames,
                             onNavigateExplore = { activeTab = TopTab.EXPLORE },
+                            onOpenSteamLogin = {
+                                steamPromoDismissed = true
+                                activeTab = TopTab.SETTINGS
+                                viewModel.openSteamSetup()
+                            },
+                            onOpenSettings = {
+                                activeTab = TopTab.SETTINGS
+                            },
                             viewModel = viewModel,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
+                }
+
+                // Custom clickable 10s bottom toast prompting non-Steam users to log in
+                val showSteamPromo = !steamState.isConnected && !steamPromoDismissed
+                AnimatedVisibility(
+                    visible = showSteamPromo,
+                    enter = fadeIn(tween(260)),
+                    exit = fadeOut(tween(220)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(
+                            start = 18.dp,
+                            end = 18.dp,
+                            bottom = if (!useRail && selectedGameId == null) 98.dp else 20.dp
+                        )
+                ) {
+                    SteamPromoToast(
+                        onClick = {
+                            steamPromoDismissed = true
+                            viewModel.clearSelectedGame()
+                            activeTab = TopTab.SETTINGS
+                            viewModel.openSteamSetup()
+                        },
+                        onDismiss = { steamPromoDismissed = true }
+                    )
+                }
+
+                // Live bottom progress toast while Steam games are syncing (+ brief completion state)
+                var showSyncDone by remember { mutableStateOf(false) }
+                var wasSyncing by remember { mutableStateOf(false) }
+                LaunchedEffect(steamState.isSyncing, steamState.syncTotal) {
+                    if (steamState.isSyncing) {
+                        wasSyncing = true
+                        showSyncDone = false
+                    } else if (wasSyncing && steamState.error == null && steamState.syncTotal > 0) {
+                        wasSyncing = false
+                        showSyncDone = true
+                        kotlinx.coroutines.delay(2500L)
+                        showSyncDone = false
+                    } else {
+                        wasSyncing = false
+                    }
+                }
+                AnimatedVisibility(
+                    visible = steamState.isSyncing || showSyncDone,
+                    enter = fadeIn(tween(220)),
+                    exit = fadeOut(tween(260)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(
+                            start = 18.dp,
+                            end = 18.dp,
+                            bottom = if (!useRail && selectedGameId == null) 98.dp else 20.dp
+                        )
+                ) {
+                    SteamSyncProgressToast(
+                        isSyncing = steamState.isSyncing,
+                        synced = steamState.syncSynced,
+                        total = steamState.syncTotal,
+                        stage = steamState.syncStage
+                    )
                 }
 
                 // Floating glass capsule bottom navigation bar (phones)
@@ -506,7 +626,7 @@ private fun FloatingGlassCapsuleNavBar(
                             indication = null,
                             onClick = { onSelectTab(tab) }
                         )
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                        .padding(vertical = 8.dp, horizontal = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -518,12 +638,12 @@ private fun FloatingGlassCapsuleNavBar(
                             contentDescription = tab.label,
                             tint = contentColor,
                             modifier = Modifier
-                                .size(22.dp)
+                                .size(21.dp)
                                 .scale(iconScale)
                         )
                         Text(
                             text = tab.label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             color = contentColor,
                             maxLines = 1
@@ -551,13 +671,18 @@ private fun PrimaryTabContent(
     categories: List<com.gamevault.core.model.UserCategory>,
     settings: com.gamevault.core.model.AppSettings,
     healthState: com.gamevault.feature.settings.HealthCheckState,
+    steamState: com.gamevault.feature.settings.SteamAccountState,
     hasStoredCredentials: Boolean,
     favoriteIds: Set<Long>,
     categorizedIds: Set<Long>,
     isWideScreen: Boolean,
     priceMap: Map<String, com.gamevault.core.model.GamePriceInfo?>,
     currencyRate: com.gamevault.core.model.CurrencyRate,
+    steamOwnedKeys: Set<String>,
+    steamOwnedGames: List<com.gamevault.core.model.SteamOwnedGame>,
     onNavigateExplore: () -> Unit,
+    onOpenSteamLogin: () -> Unit,
+    onOpenSettings: () -> Unit,
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
@@ -570,6 +695,7 @@ private fun PrimaryTabContent(
                     categorizedIds = categorizedIds,
                     priceMap = priceMap,
                     currencyRate = currencyRate,
+                    steamOwnedKeys = steamOwnedKeys,
                     onBack = viewModel::closeDiscoverSection,
                     onLoadMore = viewModel::loadMoreSection,
                     onRetry = viewModel::retrySection,
@@ -586,6 +712,7 @@ private fun PrimaryTabContent(
                     isWideScreen = isWideScreen,
                     priceMap = priceMap,
                     currencyRate = currencyRate,
+                    steamOwnedKeys = steamOwnedKeys,
                     onRefresh = { viewModel.loadHome(isRefresh = true) },
                     onOpenSearch = onNavigateExplore,
                     onSeeAll = viewModel::openDiscoverSection,
@@ -603,6 +730,7 @@ private fun PrimaryTabContent(
             categorizedIds = categorizedIds,
             priceMap = priceMap,
             currencyRate = currencyRate,
+            steamOwnedKeys = steamOwnedKeys,
             onQueryChange = viewModel::onSearchQueryChange,
             onApplyFilters = viewModel::applyFilters,
             onClearFilters = viewModel::clearFilters,
@@ -621,6 +749,7 @@ private fun PrimaryTabContent(
             categories = categories,
             priceMap = priceMap,
             currencyRate = currencyRate,
+            steamOwnedKeys = steamOwnedKeys,
             onGameClick = { viewModel.openGameDetail(it.id) },
             onToggleFavorite = viewModel::toggleFavorite,
             onOpenLists = viewModel::openListsSheet,
@@ -631,11 +760,45 @@ private fun PrimaryTabContent(
             modifier = modifier
         )
 
+        TopTab.ACCOUNTS -> {
+            val fallbackCovers = remember(libraryGames, homeState.feed, searchState.items) {
+                buildMap {
+                    libraryGames.forEach { lg ->
+                        if (lg.game.coverUrl.isNotBlank()) put(com.gamevault.core.model.normalizeGameTitleKey(lg.game.title), lg.game.coverUrl)
+                    }
+                    homeState.feed?.let { f ->
+                        (f.trending + f.topRated + f.upcoming + f.recentlyReleased).forEach { g ->
+                            if (g.coverUrl.isNotBlank()) putIfAbsent(com.gamevault.core.model.normalizeGameTitleKey(g.title), g.coverUrl)
+                        }
+                    }
+                    searchState.items.forEach { g ->
+                        if (g.coverUrl.isNotBlank()) putIfAbsent(com.gamevault.core.model.normalizeGameTitleKey(g.title), g.coverUrl)
+                    }
+                }
+            }
+            AccountsScreen(
+                isSteamConnected = steamState.isConnected,
+                steamProfile = steamState.profile,
+                isSteamSyncing = steamState.isSyncing,
+                steamOwnedGames = steamOwnedGames,
+                fallbackCoversByKey = fallbackCovers,
+                onSteamGameClick = viewModel::openSteamOwnedGame,
+                onOpenSteamLogin = onOpenSteamLogin,
+                onSyncSteam = viewModel::syncSteamLibrary,
+                onOpenSettings = onOpenSettings,
+                modifier = modifier
+            )
+        }
+
         TopTab.SETTINGS -> SettingsScreen(
             settings = settings,
             currencyRate = currencyRate,
             healthState = healthState,
             hasStoredCredentials = hasStoredCredentials,
+            steamState = steamState,
+            onOpenSteamSetup = viewModel::openSteamSetup,
+            onSyncSteam = viewModel::syncSteamLibrary,
+            onLogoutSteam = viewModel::logoutSteam,
             onThemeChange = viewModel::setThemeMode,
             onDynamicColorChange = viewModel::setDynamicColor,
             onCurrencyChange = viewModel::setCurrency,
@@ -644,5 +807,187 @@ private fun PrimaryTabContent(
             onTestConnection = viewModel::testBackendConnection,
             modifier = modifier
         )
+    }
+}
+
+@Composable
+private fun SteamPromoToast(
+    onClick: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var secondsLeft by remember { mutableIntStateOf(10) }
+    val shape = RoundedCornerShape(18.dp)
+    val steamBlue = Color(0xFF66C0F4)
+    val steamBg = Color(0xFF1B2838)
+
+    LaunchedEffect(Unit) {
+        while (secondsLeft > 0) {
+            kotlinx.coroutines.delay(1000L)
+            secondsLeft -= 1
+        }
+        onDismiss()
+    }
+
+    val progress by animateFloatAsState(
+        targetValue = secondsLeft / 10f,
+        animationSpec = tween(durationMillis = 900),
+        label = "steamToastProgress"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 460.dp)
+            .shadow(elevation = 14.dp, shape = shape)
+            .clip(shape)
+            .background(steamBg.copy(alpha = 0.96f))
+            .border(1.2.dp, steamBlue.copy(alpha = 0.65f), shape)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF2A475E)),
+                contentAlignment = Alignment.Center
+            ) {
+                SteamLogoIcon(tint = steamBlue, modifier = Modifier.size(20.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Log in to Steam",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = "Tap to unlock Steam features (${secondsLeft}s)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFC7D5E0)
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = "Open Steam login",
+                tint = steamBlue,
+                modifier = Modifier.size(20.dp)
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Dismiss",
+                    tint = Color(0xFFC7D5E0),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        LinearProgressIndicator(
+            progress = { progress },
+            color = steamBlue,
+            trackColor = Color(0xFF2A475E),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 0.dp)
+        )
+    }
+}
+
+@Composable
+private fun SteamSyncProgressToast(
+    isSyncing: Boolean,
+    synced: Int,
+    total: Int,
+    stage: String,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(18.dp)
+    val steamBlue = Color(0xFF66C0F4)
+    val steamBg = Color(0xFF1B2838)
+    val okColor = Color(0xFF4ADE80)
+    val hasDeterminate = total > 0
+    val frac = if (hasDeterminate) (synced.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+    val animatedFrac by animateFloatAsState(
+        targetValue = frac,
+        animationSpec = tween(durationMillis = 180),
+        label = "steamSyncFrac"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 460.dp)
+            .shadow(elevation = 14.dp, shape = shape)
+            .clip(shape)
+            .background(steamBg.copy(alpha = 0.96f))
+            .border(1.2.dp, (if (isSyncing) steamBlue else okColor).copy(alpha = 0.65f), shape)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (isSyncing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.2.dp,
+                    color = steamBlue
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = okColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isSyncing) {
+                        if (hasDeterminate) "Syncing Steam library" else stage.ifBlank { "Syncing Steam library…" }
+                    } else {
+                        "Steam library synced"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = if (hasDeterminate) {
+                        "$synced / $total games synced (${(frac * 100).toInt()}%)"
+                    } else {
+                        "Preparing owned games list…"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFC7D5E0)
+                )
+            }
+        }
+        if (isSyncing && !hasDeterminate) {
+            LinearProgressIndicator(
+                color = steamBlue,
+                trackColor = Color(0xFF2A475E),
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            LinearProgressIndicator(
+                progress = { if (isSyncing) animatedFrac else 1f },
+                color = if (isSyncing) steamBlue else okColor,
+                trackColor = Color(0xFF2A475E),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }

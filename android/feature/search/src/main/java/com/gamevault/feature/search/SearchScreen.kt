@@ -59,6 +59,7 @@ import com.gamevault.core.model.CurrencyRate
 import com.gamevault.core.model.FilterOptions
 import com.gamevault.core.model.GamePriceInfo
 import com.gamevault.core.model.GameSummary
+import com.gamevault.core.model.normalizeGameTitleKey
 import com.gamevault.core.model.SearchSort
 import java.util.Locale
 import com.gamevault.core.ui.components.EmptyStateView
@@ -105,7 +106,8 @@ fun SearchScreen(
     onOpenLists: (GameSummary) -> Unit,
     modifier: Modifier = Modifier,
     priceMap: Map<String, GamePriceInfo?> = emptyMap(),
-    currencyRate: CurrencyRate = CurrencyRate()
+    currencyRate: CurrencyRate = CurrencyRate(),
+    steamOwnedKeys: Set<String> = emptySet()
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
 
@@ -297,7 +299,8 @@ fun SearchScreen(
                         onToggleFavorite = { onToggleFavorite(game) },
                         onOpenLists = { onOpenLists(game) },
                         priceLabel = price?.cardPriceLabel(currencyRate),
-                        isDiscounted = (price?.bestSavingsPercent ?: 0) > 0 || price?.isFreeToPlay == true
+                        isDiscounted = (price?.bestSavingsPercent ?: 0) > 0 || price?.isFreeToPlay == true,
+                        isOwnedOnSteam = steamOwnedKeys.contains(normalizeGameTitleKey(game.title))
                     )
                 }
                 if (state.hasNext) {
