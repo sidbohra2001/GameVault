@@ -112,7 +112,7 @@ fun HomeScreen(
                     EmptyStateView(
                         icon = Icons.Rounded.SportsEsports,
                         title = "Unable to load games",
-                        message = "Start the Spring Boot backend or check your Backend URL in Settings.",
+                        message = "Check your internet connection and Twitch credentials in Settings.",
                         actionLabel = "Retry",
                         onAction = onRefresh
                     )

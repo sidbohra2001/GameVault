@@ -15,7 +15,6 @@ import com.gamevault.core.database.RecentSearchEntity
 import com.gamevault.core.database.UserCategoryEntity
 import com.gamevault.core.model.AppSettings
 import com.gamevault.core.model.BackendHealth
-import com.gamevault.core.model.ConnectionMode
 import com.gamevault.core.model.DiscoverFeed
 import com.gamevault.core.model.FilterOptions
 import com.gamevault.core.model.GameDetail
@@ -26,9 +25,6 @@ import com.gamevault.core.model.SearchSort
 import com.gamevault.core.model.ThemeMode
 import com.gamevault.core.model.UserCategory
 import com.gamevault.core.network.DirectIgdbClient
-import com.gamevault.core.network.DynamicBaseUrlInterceptor
-import com.gamevault.core.network.GameVaultApi
-import com.gamevault.core.network.toDomain
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
@@ -40,35 +36,18 @@ import kotlinx.coroutines.withContext
 private val Context.settingsDataStore by preferencesDataStore(name = "gamevault_settings")
 
 class SettingsRepository(
-    private val context: Context,
-    private val baseUrlInterceptor: DynamicBaseUrlInterceptor
+    private val context: Context
 ) {
     private val keyTheme = stringPreferencesKey("theme_mode")
     private val keyDynamic = booleanPreferencesKey("dynamic_color")
-    private val keyConnMode = stringPreferencesKey("connection_mode")
-    private val keyBaseUrl = stringPreferencesKey("backend_base_url")
-
-    @Volatile
-    private var currentConnectionMode: ConnectionMode = ConnectionMode.STANDALONE
-
-    fun activeConnectionMode(): ConnectionMode = currentConnectionMode
 
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         val mode = prefs[keyTheme]?.let { raw ->
             runCatching { ThemeMode.valueOf(raw) }.getOrNull()
         } ?: ThemeMode.LIGHT
-        val connMode = prefs[keyConnMode]?.let { raw ->
-            runCatching { ConnectionMode.valueOf(raw) }.getOrNull()
-        } ?: ConnectionMode.STANDALONE
-        currentConnectionMode = connMode
-        val url = prefs[keyBaseUrl]?.ifBlank { AppSettings.DEFAULT_BACKEND_URL }
-            ?: AppSettings.DEFAULT_BACKEND_URL
-        baseUrlInterceptor.setBaseUrl(url)
         AppSettings(
             themeMode = mode,
-            dynamicColor = prefs[keyDynamic] ?: false,
-            connectionMode = connMode,
-            backendBaseUrl = url
+            dynamicColor = prefs[keyDynamic] ?: false
         )
     }
 
@@ -79,41 +58,21 @@ class SettingsRepository(
     suspend fun setDynamicColor(enabled: Boolean) {
         context.settingsDataStore.edit { it[keyDynamic] = enabled }
     }
-
-    suspend fun setConnectionMode(mode: ConnectionMode) {
-        currentConnectionMode = mode
-        context.settingsDataStore.edit { it[keyConnMode] = mode.name }
-    }
-
-    suspend fun setBackendBaseUrl(rawUrl: String) {
-        val normalized = DynamicBaseUrlInterceptor.normalizeBaseUrl(rawUrl)
-        baseUrlInterceptor.setBaseUrl(normalized)
-        context.settingsDataStore.edit { it[keyBaseUrl] = normalized }
-    }
 }
 
 class GameRepository(
-    private val api: GameVaultApi,
     private val directClient: DirectIgdbClient,
-    private val connectionModeProvider: () -> ConnectionMode,
     private val cacheDao: CacheDao,
     private val libraryDao: LibraryDao
 ) {
     private val gson = Gson()
     @Volatile
     private var cachedFilters: FilterOptions? = null
-    @Volatile
-    private var cachedFiltersMode: ConnectionMode? = null
 
     val recentSearches: Flow<List<String>> = cacheDao.observeRecentSearches()
 
-    private val isStandalone: Boolean
-        get() = connectionModeProvider() == ConnectionMode.STANDALONE
-
     suspend fun getHealth(): Result<BackendHealth> = withContext(Dispatchers.IO) {
-        runCatching {
-            if (isStandalone) directClient.health() else api.health().toDomain()
-        }
+        runCatching { directClient.health() }
     }
 
     suspend fun getCachedDiscover(): DiscoverFeed? = withContext(Dispatchers.IO) {
@@ -125,7 +84,7 @@ class GameRepository(
 
     suspend fun fetchDiscover(): Result<DiscoverFeed> = withContext(Dispatchers.IO) {
         runCatching {
-            val feed = if (isStandalone) directClient.discover() else api.discover().toDomain()
+            val feed = directClient.discover()
             cacheDao.saveDiscoverCache(
                 DiscoverCacheEntity(
                     id = 1,
@@ -155,48 +114,32 @@ class GameRepository(
             if (recordSearch && trimmed.length >= 2 && page == 0) {
                 cacheDao.insertRecentSearch(RecentSearchEntity(trimmed, System.currentTimeMillis()))
             }
-            if (isStandalone) {
-                directClient.search(
-                    query = trimmed.ifEmpty { null },
-                    genreId = genreId,
-                    platformId = platformId,
-                    year = year,
-                    sort = sort,
-                    page = page,
-                    size = size
-                )
-            } else {
-                api.search(
-                    query = trimmed.ifEmpty { null },
-                    genreId = genreId,
-                    platformId = platformId,
-                    year = year,
-                    sort = sort.apiValue,
-                    page = page,
-                    size = size
-                ).toDomain()
-            }
+            directClient.search(
+                query = trimmed.ifEmpty { null },
+                genreId = genreId,
+                platformId = platformId,
+                year = year,
+                sort = sort,
+                page = page,
+                size = size
+            )
         }
     }
 
     suspend fun getGameDetail(id: Long): Result<GameDetail> = withContext(Dispatchers.IO) {
         runCatching {
-            val detail = if (isStandalone) directClient.detail(id) else api.detail(id).toDomain()
+            val detail = directClient.detail(id)
             libraryDao.upsertGame(detail.toSummary().toEntity(gson))
             detail
         }
     }
 
     suspend fun getFilters(forceRefresh: Boolean = false): Result<FilterOptions> = withContext(Dispatchers.IO) {
-        val activeMode = connectionModeProvider()
-        if (!forceRefresh && cachedFiltersMode == activeMode) {
+        if (!forceRefresh) {
             cachedFilters?.let { return@withContext Result.success(it) }
         }
         runCatching {
-            val opts = if (isStandalone) directClient.filters() else api.filters().toDomain()
-            cachedFilters = opts
-            cachedFiltersMode = activeMode
-            opts
+            directClient.filters().also { cachedFilters = it }
         }
     }
 

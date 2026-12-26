@@ -27,7 +27,7 @@ captures/
 .cxx/
 *.navigation.json
 
-# Java / Spring Boot artifacts & logs
+# Java artifacts & logs
 *.jar
 !**/gradle/wrapper/gradle-wrapper.jar
 *.war

@@ -119,21 +119,10 @@ enum class ThemeMode {
     SYSTEM
 }
 
-enum class ConnectionMode {
-    STANDALONE,
-    PROXY
-}
-
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
-    val dynamicColor: Boolean = false,
-    val connectionMode: ConnectionMode = ConnectionMode.STANDALONE,
-    val backendBaseUrl: String = DEFAULT_BACKEND_URL
-) {
-    companion object {
-        const val DEFAULT_BACKEND_URL = "http://10.0.2.2:8095/"
-    }
-}
+    val dynamicColor: Boolean = false
+)
 
 enum class SearchSort(val apiValue: String, val label: String) {
     POPULAR("popular", "Popular"),

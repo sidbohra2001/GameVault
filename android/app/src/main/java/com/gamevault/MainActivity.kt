@@ -54,6 +54,7 @@ import com.gamevault.feature.home.HomeScreen
 import com.gamevault.feature.library.LibraryScreen
 import com.gamevault.feature.search.SearchScreen
 import com.gamevault.feature.settings.SettingsScreen
+import com.gamevault.feature.settings.TwitchCredentialsSetupScreen
 
 enum class TopTab(
     val label: String,
@@ -108,6 +109,25 @@ private fun GameVaultRoot(
     val libraryGames by viewModel.libraryGames.collectAsStateWithLifecycle()
     val healthState by viewModel.healthState.collectAsStateWithLifecycle()
     val sheetGame by viewModel.sheetGame.collectAsStateWithLifecycle()
+    val hasCredentials by viewModel.hasCredentials.collectAsStateWithLifecycle()
+    val hasStoredCredentials by viewModel.hasStoredCredentials.collectAsStateWithLifecycle()
+    val showCredentialEditor by viewModel.showCredentialEditor.collectAsStateWithLifecycle()
+
+    val needsSetupPrompt = !hasCredentials
+
+    if (needsSetupPrompt || showCredentialEditor) {
+        Scaffold(containerColor = MaterialTheme.colorScheme.background) { setupPadding ->
+            TwitchCredentialsSetupScreen(
+                isInitialSetup = needsSetupPrompt && !showCredentialEditor,
+                onSubmit = viewModel::saveTwitchCredentials,
+                onDismiss = if (showCredentialEditor && !needsSetupPrompt) {
+                    { viewModel.closeCredentialEditor() }
+                } else null,
+                modifier = Modifier.padding(setupPadding)
+            )
+        }
+        return
+    }
 
     val useRail = widthSizeClass != WindowWidthSizeClass.Compact
     val isTwoPane = widthSizeClass == WindowWidthSizeClass.Expanded
@@ -192,6 +212,7 @@ private fun GameVaultRoot(
                         categories = categories,
                         settings = settings,
                         healthState = healthState,
+                        hasStoredCredentials = hasStoredCredentials,
                         favoriteIds = favoriteIds,
                         categorizedIds = categorizedIds,
                         isWideScreen = true,
@@ -255,6 +276,7 @@ private fun GameVaultRoot(
                     categories = categories,
                     settings = settings,
                     healthState = healthState,
+                    hasStoredCredentials = hasStoredCredentials,
                     favoriteIds = favoriteIds,
                     categorizedIds = categorizedIds,
                     isWideScreen = useRail,
@@ -290,6 +312,7 @@ private fun PrimaryTabContent(
     categories: List<com.gamevault.core.model.UserCategory>,
     settings: com.gamevault.core.model.AppSettings,
     healthState: com.gamevault.feature.settings.HealthCheckState,
+    hasStoredCredentials: Boolean,
     favoriteIds: Set<Long>,
     categorizedIds: Set<Long>,
     isWideScreen: Boolean,
@@ -344,10 +367,11 @@ private fun PrimaryTabContent(
         TopTab.SETTINGS -> SettingsScreen(
             settings = settings,
             healthState = healthState,
+            hasStoredCredentials = hasStoredCredentials,
             onThemeChange = viewModel::setThemeMode,
             onDynamicColorChange = viewModel::setDynamicColor,
-            onConnectionModeChange = viewModel::setConnectionMode,
-            onSaveBackendUrl = viewModel::saveBackendUrl,
+            onOpenCredentialsSetup = viewModel::openCredentialEditor,
+            onClearCredentials = viewModel::clearTwitchCredentials,
             onTestConnection = viewModel::testBackendConnection,
             modifier = modifier
         )

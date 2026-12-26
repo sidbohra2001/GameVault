@@ -38,14 +38,19 @@ import java.util.concurrent.TimeUnit
  * NOTE: Never logs or exposes Client-Secret or Bearer tokens.
  */
 class DirectIgdbClient(
-    private val clientId: String,
-    private val clientSecret: String,
+    initialClientId: String,
+    initialClientSecret: String,
     private val okHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 ) {
     private data class CacheEntry<T>(val value: T, val expiresAtMs: Long)
+
+    @Volatile
+    private var clientId: String = initialClientId.trim()
+    @Volatile
+    private var clientSecret: String = initialClientSecret.trim()
 
     private val apiBase = "https://api.igdb.com/v4"
     private val tokenUrl = "https://id.twitch.tv/oauth2/token"
@@ -66,6 +71,21 @@ class DirectIgdbClient(
 
     val isLiveConfigured: Boolean
         get() = clientId.isNotBlank() && clientSecret.isNotBlank()
+
+    fun updateCredentials(newClientId: String, newClientSecret: String) {
+        clientId = newClientId.trim()
+        clientSecret = newClientSecret.trim()
+        cachedToken = ""
+        tokenExpiresAtMs = 0L
+        discoverCache.clear()
+        searchCache.clear()
+        detailCache.clear()
+        filterCache.clear()
+    }
+
+    fun clearCredentials() {
+        updateCredentials("", "")
+    }
 
     fun activeMode(): String = if (isLiveConfigured) "LIVE" else "MOCK"
 

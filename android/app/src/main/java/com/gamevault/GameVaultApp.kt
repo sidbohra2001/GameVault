@@ -8,26 +8,26 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.gamevault.core.data.GameRepository
 import com.gamevault.core.data.LibraryRepository
+import com.gamevault.core.data.SecureCredentialStore
 import com.gamevault.core.data.SettingsRepository
 import com.gamevault.core.database.GameVaultDatabase
-import com.gamevault.core.model.AppSettings
 import com.gamevault.core.network.DirectIgdbClient
-import com.gamevault.core.network.DynamicBaseUrlInterceptor
-import com.gamevault.core.network.NetworkFactory
 
 class AppContainer(application: Application) {
-    val baseUrlInterceptor = DynamicBaseUrlInterceptor(AppSettings.DEFAULT_BACKEND_URL)
-    val api = NetworkFactory.createApi(baseUrlInterceptor)
+    val credentialStore = SecureCredentialStore(
+        context = application,
+        buildConfigClientId = BuildConfig.TWITCH_CLIENT_ID,
+        buildConfigClientSecret = BuildConfig.TWITCH_CLIENT_SECRET
+    )
+    private val initialCreds = credentialStore.loadCredentials()
     val directClient = DirectIgdbClient(
-        clientId = BuildConfig.TWITCH_CLIENT_ID,
-        clientSecret = BuildConfig.TWITCH_CLIENT_SECRET
+        initialClientId = initialCreds?.clientId.orEmpty(),
+        initialClientSecret = initialCreds?.clientSecret.orEmpty()
     )
     val database = GameVaultDatabase.build(application)
-    val settingsRepository = SettingsRepository(application, baseUrlInterceptor)
+    val settingsRepository = SettingsRepository(application)
     val gameRepository = GameRepository(
-        api = api,
         directClient = directClient,
-        connectionModeProvider = settingsRepository::activeConnectionMode,
         cacheDao = database.cacheDao(),
         libraryDao = database.libraryDao()
     )

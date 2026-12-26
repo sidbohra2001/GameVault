@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.gamevault.core.model.AppSettings
-import com.gamevault.core.model.ConnectionMode
 import com.gamevault.core.model.GameSummary
 import com.gamevault.core.model.LibraryGame
 import com.gamevault.core.model.SearchSort
@@ -61,6 +60,15 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
     private val _sheetGame = MutableStateFlow<GameSummary?>(null)
     val sheetGame: StateFlow<GameSummary?> = _sheetGame.asStateFlow()
 
+    private val _hasCredentials = MutableStateFlow(container.credentialStore.hasCredentials())
+    val hasCredentials: StateFlow<Boolean> = _hasCredentials.asStateFlow()
+
+    private val _hasStoredCredentials = MutableStateFlow(container.credentialStore.hasStoredDeviceCredentials())
+    val hasStoredCredentials: StateFlow<Boolean> = _hasStoredCredentials.asStateFlow()
+
+    private val _showCredentialEditor = MutableStateFlow(false)
+    val showCredentialEditor: StateFlow<Boolean> = _showCredentialEditor.asStateFlow()
+
     private var searchJob: Job? = null
 
     init {
@@ -69,9 +77,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                 _searchState.update { it.copy(recentSearches = terms) }
             }
         }
-        loadHome(isRefresh = false)
-        loadFilters()
-        executeSearch(page = 0, append = false, recordSearch = false)
+        if (_hasCredentials.value) {
+            loadHome(isRefresh = false)
+            loadFilters()
+            executeSearch(page = 0, append = false, recordSearch = false)
+        }
     }
 
     fun loadHome(isRefresh: Boolean = true) {
@@ -288,9 +298,21 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { container.settingsRepository.setDynamicColor(enabled) }
     }
 
-    fun setConnectionMode(mode: ConnectionMode) {
+    fun openCredentialEditor() {
+        _showCredentialEditor.value = true
+    }
+
+    fun closeCredentialEditor() {
+        _showCredentialEditor.value = false
+    }
+
+    fun saveTwitchCredentials(clientId: String, clientSecret: String) {
         viewModelScope.launch {
-            container.settingsRepository.setConnectionMode(mode)
+            container.credentialStore.saveCredentials(clientId, clientSecret)
+            container.directClient.updateCredentials(clientId, clientSecret)
+            _hasCredentials.value = container.credentialStore.hasCredentials()
+            _hasStoredCredentials.value = container.credentialStore.hasStoredDeviceCredentials()
+            _showCredentialEditor.value = false
             testBackendConnection()
             loadHome(isRefresh = true)
             loadFilters()
@@ -298,13 +320,17 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun saveBackendUrl(url: String) {
+    fun clearTwitchCredentials() {
         viewModelScope.launch {
-            container.settingsRepository.setBackendBaseUrl(url)
+            container.credentialStore.clearCredentials()
+            val fallback = container.credentialStore.loadCredentials()
+            container.directClient.updateCredentials(
+                fallback?.clientId.orEmpty(),
+                fallback?.clientSecret.orEmpty()
+            )
+            _hasCredentials.value = container.credentialStore.hasCredentials()
+            _hasStoredCredentials.value = container.credentialStore.hasStoredDeviceCredentials()
             testBackendConnection()
-            loadHome(isRefresh = true)
-            loadFilters()
-            executeSearch(page = 0, append = false, recordSearch = false)
         }
     }
 

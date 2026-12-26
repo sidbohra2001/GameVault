@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,19 +17,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -38,17 +35,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.gamevault.core.model.AppSettings
 import com.gamevault.core.model.BackendHealth
-import com.gamevault.core.model.ConnectionMode
 import com.gamevault.core.model.ThemeMode
 
 data class HealthCheckState(
@@ -61,15 +54,14 @@ data class HealthCheckState(
 fun SettingsScreen(
     settings: AppSettings,
     healthState: HealthCheckState,
+    hasStoredCredentials: Boolean,
     onThemeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
-    onConnectionModeChange: (ConnectionMode) -> Unit,
-    onSaveBackendUrl: (String) -> Unit,
+    onOpenCredentialsSetup: () -> Unit,
+    onClearCredentials: () -> Unit,
     onTestConnection: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var urlInput by remember(settings.backendBaseUrl) { mutableStateOf(settings.backendBaseUrl) }
-
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -85,7 +77,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    "Appearance, backend proxy & cache status",
+                    "Appearance, Twitch IGDB keys & cache status",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -137,81 +129,46 @@ fun SettingsScreen(
             }
         }
 
-        // Connection Mode & Backend Card
+        // Twitch / IGDB Credentials Card
         item {
-            SettingsCard(title = "Data Source", icon = Icons.Rounded.Dns) {
-                val connModes = listOf(
-                    Triple(ConnectionMode.STANDALONE, "On-Device", Icons.Rounded.PhoneAndroid),
-                    Triple(ConnectionMode.PROXY, "Spring Proxy", Icons.Rounded.Dns)
+            SettingsCard(title = "Twitch & IGDB Keys", icon = Icons.Rounded.Key) {
+                Text(
+                    text = "GameVault runs completely standalone on your device. Keys are encrypted locally with hardware-backed Android Keystore (AES-256-GCM) and excluded from cloud backups.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    connModes.forEachIndexed { idx, (mode, label, icon) ->
-                        SegmentedButton(
-                            selected = settings.connectionMode == mode,
-                            onClick = { onConnectionModeChange(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = connModes.size),
-                            icon = { Icon(icon, null, Modifier.size(16.dp)) }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = onOpenCredentialsSetup,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Key, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (hasStoredCredentials) "Update Keys" else "Add Keys")
+                    }
+                    if (hasStoredCredentials) {
+                        OutlinedButton(
+                            onClick = onClearCredentials,
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Text(label)
+                            Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Clear Keys", color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
 
-                if (settings.connectionMode == ConnectionMode.STANDALONE) {
-                    Text(
-                        text = "Runs directly inside the app on demand — zero separate server or Termux needed. Uses TWITCH_CLIENT_ID & TWITCH_CLIENT_SECRET from local.properties / build env (or Mock Mode if unset).",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(
-                        onClick = onTestConnection,
-                        enabled = !healthState.isChecking,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (healthState.isChecking) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        Text("Check On-Device Status")
+                OutlinedButton(
+                    onClick = onTestConnection,
+                    enabled = !healthState.isChecking,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (healthState.isChecking) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(6.dp))
                     }
-                } else {
-                    OutlinedTextField(
-                        value = urlInput,
-                        onValueChange = { urlInput = it },
-                        label = { Text("Backend Base URL") },
-                        placeholder = { Text("http://10.0.2.2:8095/") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = urlInput.contains("10.0.2.2"),
-                            onClick = { urlInput = "http://10.0.2.2:8095/" },
-                            label = { Text("Emulator") }
-                        )
-                        FilterChip(
-                            selected = urlInput.contains("127.0.0.1"),
-                            onClick = { urlInput = "http://127.0.0.1:8095/" },
-                            label = { Text("Localhost") }
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = { onSaveBackendUrl(urlInput) },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Save URL") }
-                        OutlinedButton(
-                            onClick = onTestConnection,
-                            enabled = !healthState.isChecking,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            if (healthState.isChecking) {
-                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            Text("Test")
-                        }
-                    }
+                    Text("Check Connection Status")
                 }
 
                 healthState.health?.let { h ->
@@ -233,13 +190,13 @@ fun SettingsScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    "Connected • Mode: ${h.mode} (${h.authSource})",
+                                    "Connected • Mode: ${h.mode}",
                                     style = MaterialTheme.typography.titleSmall
                                 )
                             }
                             if (h.cacheEntries.isNotEmpty()) {
                                 Text(
-                                    "Caffeine cache: " + h.cacheEntries.entries.joinToString(" • ") { "${it.key}=${it.value}" },
+                                    "In-memory cache: " + h.cacheEntries.entries.joinToString(" • ") { "${it.key}=${it.value}" },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -264,13 +221,6 @@ fun SettingsScreen(
                         }
                     }
                 }
-
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Recommended: use On-Device mode for personal installs (zero server needed). Use Spring Proxy if you share/publish the APK publicly so Client-Secret stays off the APK.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
@@ -279,7 +229,7 @@ fun SettingsScreen(
 @Composable
 private fun SettingsCard(
     title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     content: @Composable () -> Unit
 ) {
     Surface(
