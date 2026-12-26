@@ -59,6 +59,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.gamevault.core.ui.components.GlassCard
+import com.gamevault.core.ui.components.statusSuccessColor
+import com.gamevault.core.ui.components.statusWarningColor
 import kotlinx.coroutines.delay
 
 @Composable
@@ -90,7 +93,7 @@ fun TwitchCredentialsSetupScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(Color.Transparent),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -182,10 +185,11 @@ fun TwitchCredentialsSetupScreen(
 
             // Encrypted & Local-Only Callout
             item {
+                val okColor = statusSuccessColor()
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF16A34A).copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, Color(0xFF16A34A).copy(alpha = 0.45f)),
+                    color = okColor.copy(alpha = 0.13f),
+                    border = BorderStroke(1.dp, okColor.copy(alpha = 0.50f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -196,7 +200,7 @@ fun TwitchCredentialsSetupScreen(
                         Icon(
                             Icons.Rounded.Security,
                             contentDescription = null,
-                            tint = Color(0xFF16A34A),
+                            tint = okColor,
                             modifier = Modifier.padding(top = 2.dp)
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -204,7 +208,7 @@ fun TwitchCredentialsSetupScreen(
                                 "ENCRYPTED & STORED LOCALLY ONLY",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF16A34A)
+                                color = okColor
                             )
                             Text(
                                 "Your Client-ID and Client-Secret are sealed with hardware-backed Android Keystore (AES-256-GCM) strictly on this device. They are never uploaded to any cloud, analytics, or third-party server — only used directly with Twitch OAuth2 & IGDB.",
@@ -218,10 +222,10 @@ fun TwitchCredentialsSetupScreen(
 
             // Step-by-step instructions
             item {
-                Surface(
+                GlassCard(
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    emphasized = true,
+                    elevation = 4.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -257,10 +261,10 @@ fun TwitchCredentialsSetupScreen(
 
             // Hidden credential input boxes (NO visibility toggle by design)
             item {
-                Surface(
+                GlassCard(
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                    emphasized = true,
+                    elevation = 5.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -323,10 +327,11 @@ fun TwitchCredentialsSetupScreen(
 
             // Catchy Warning: ways keys can get erased by mistake
             item {
+                val warnColor = statusWarningColor()
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFFD97706).copy(alpha = 0.13f),
-                    border = BorderStroke(1.dp, Color(0xFFD97706).copy(alpha = 0.5f)),
+                    color = warnColor.copy(alpha = 0.13f),
+                    border = BorderStroke(1.dp, warnColor.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -337,12 +342,12 @@ fun TwitchCredentialsSetupScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = Color(0xFFD97706))
+                            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = warnColor)
                             Text(
                                 "HEADS UP: HOW YOUR KEYS CAN BE ERASED",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFFD97706)
+                                color = warnColor
                             )
                         }
                         WarningBullet("Uninstalling GameVault from your phone or tablet")
@@ -440,6 +445,7 @@ private fun StepRow(number: String, text: String) {
 
 @Composable
 private fun WarningBullet(text: String) {
+    val warnColor = statusWarningColor()
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top
@@ -447,7 +453,7 @@ private fun WarningBullet(text: String) {
         Icon(
             Icons.Rounded.DeleteForever,
             contentDescription = null,
-            tint = Color(0xFFD97706),
+            tint = warnColor,
             modifier = Modifier
                 .size(16.dp)
                 .padding(top = 2.dp)

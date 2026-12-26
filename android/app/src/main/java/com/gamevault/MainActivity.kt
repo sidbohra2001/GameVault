@@ -2,17 +2,34 @@ package com.gamevault
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Explore
@@ -23,11 +40,8 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -37,17 +51,32 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gamevault.core.model.ThemeMode
+import com.gamevault.core.ui.components.AmbientGlassBackdrop
 import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.SaveToListsBottomSheet
+import com.gamevault.core.ui.components.glassBorderStroke
+import com.gamevault.core.ui.components.glassFillBrush
+import com.gamevault.core.ui.components.glassFrostSheenBrush
+import com.gamevault.core.ui.components.isAmoledDark
 import com.gamevault.core.ui.theme.GameVaultTheme
 import com.gamevault.feature.detail.DetailScreen
 import com.gamevault.feature.home.HomeScreen
@@ -77,6 +106,25 @@ class MainActivity : ComponentActivity() {
             val windowSizeClass = calculateWindowSizeClass(this)
             val vm: MainViewModel = viewModel(factory = MainViewModel.Factory(app.container))
             val settings by vm.settings.collectAsStateWithLifecycle()
+            val systemDark = isSystemInDarkTheme()
+            val useDark = when (settings.themeMode) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.AMOLED_DARK -> true
+                ThemeMode.SYSTEM -> systemDark
+            }
+
+            // Keep system status bar & nav bar icons legible whenever theme changes
+            LaunchedEffect(useDark) {
+                val style = if (useDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT
+                    )
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
 
             GameVaultTheme(
                 themeMode = settings.themeMode,
@@ -116,15 +164,17 @@ private fun GameVaultRoot(
     val needsSetupPrompt = !hasCredentials
 
     if (needsSetupPrompt || showCredentialEditor) {
-        Scaffold(containerColor = MaterialTheme.colorScheme.background) { setupPadding ->
-            TwitchCredentialsSetupScreen(
-                isInitialSetup = needsSetupPrompt && !showCredentialEditor,
-                onSubmit = viewModel::saveTwitchCredentials,
-                onDismiss = if (showCredentialEditor && !needsSetupPrompt) {
-                    { viewModel.closeCredentialEditor() }
-                } else null,
-                modifier = Modifier.padding(setupPadding)
-            )
+        AmbientGlassBackdrop {
+            Scaffold(containerColor = Color.Transparent) { setupPadding ->
+                TwitchCredentialsSetupScreen(
+                    isInitialSetup = needsSetupPrompt && !showCredentialEditor,
+                    onSubmit = viewModel::saveTwitchCredentials,
+                    onDismiss = if (showCredentialEditor && !needsSetupPrompt) {
+                        { viewModel.closeCredentialEditor() }
+                    } else null,
+                    modifier = Modifier.padding(setupPadding)
+                )
+            }
         }
         return
     }
@@ -137,92 +187,96 @@ private fun GameVaultRoot(
         viewModel.clearSelectedGame()
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            if (!useRail && selectedGameId == null) {
-                Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        tonalElevation = 0.dp
-                    ) {
-                        TopTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    activeTab = tab
-                                    viewModel.clearSelectedGame()
-                                },
-                                icon = {
-                                    Icon(
-                                        if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = { Text(tab.label) }
+    AmbientGlassBackdrop {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                ) {
+                    if (useRail) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
+                        ) {
+                            Spacer(Modifier.weight(1f))
+                            TopTab.entries.forEach { tab ->
+                                val selected = activeTab == tab
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = {
+                                        activeTab = tab
+                                        if (!isTwoPane) viewModel.clearSelectedGame()
+                                    },
+                                    icon = {
+                                        Icon(
+                                            if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = { Text(tab.label) }
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                        }
+                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+
+                    if (isTwoPane && activeTab != TopTab.SETTINGS) {
+                        // Tablet / expanded landscape: two-pane list-detail layout
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            PrimaryTabContent(
+                                activeTab = activeTab,
+                                homeState = homeState,
+                                searchState = searchState,
+                                libraryGames = libraryGames,
+                                categories = categories,
+                                settings = settings,
+                                healthState = healthState,
+                                hasStoredCredentials = hasStoredCredentials,
+                                favoriteIds = favoriteIds,
+                                categorizedIds = categorizedIds,
+                                isWideScreen = true,
+                                onNavigateExplore = { activeTab = TopTab.EXPLORE },
+                                viewModel = viewModel
                             )
                         }
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            if (useRail) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Spacer(Modifier.weight(1f))
-                    TopTab.entries.forEach { tab ->
-                        val selected = activeTab == tab
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = {
-                                activeTab = tab
-                                if (!isTwoPane) viewModel.clearSelectedGame()
-                            },
-                            icon = {
-                                Icon(
-                                    if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = tab.label
+                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            if (selectedGameId != null) {
+                                val currentDetailId = detailState.detail?.id
+                                val assignedCount = currentDetailId?.let { id ->
+                                    libraryGames.firstOrNull { it.game.id == id }?.categoryIds?.size ?: 0
+                                } ?: 0
+                                DetailScreen(
+                                    state = detailState,
+                                    isFavorite = currentDetailId != null && favoriteIds.contains(currentDetailId),
+                                    assignedCategoryCount = assignedCount,
+                                    favoriteIds = favoriteIds,
+                                    categorizedIds = categorizedIds,
+                                    showBackButton = false,
+                                    onBack = { viewModel.clearSelectedGame() },
+                                    onRetry = { viewModel.retryDetail() },
+                                    onToggleFavorite = viewModel::toggleFavorite,
+                                    onOpenLists = viewModel::openListsSheet,
+                                    onSimilarGameClick = { viewModel.openGameDetail(it.id) }
                                 )
-                            },
-                            label = { Text(tab.label) }
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                }
-                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-
-            if (isTwoPane && activeTab != TopTab.SETTINGS) {
-                // Tablet / expanded landscape: two-pane list-detail layout
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    PrimaryTabContent(
-                        activeTab = activeTab,
-                        homeState = homeState,
-                        searchState = searchState,
-                        libraryGames = libraryGames,
-                        categories = categories,
-                        settings = settings,
-                        healthState = healthState,
-                        hasStoredCredentials = hasStoredCredentials,
-                        favoriteIds = favoriteIds,
-                        categorizedIds = categorizedIds,
-                        isWideScreen = true,
-                        onNavigateExplore = { activeTab = TopTab.EXPLORE },
-                        viewModel = viewModel
-                    )
-                }
-                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    if (selectedGameId != null) {
+                            } else {
+                                EmptyStateView(
+                                    icon = Icons.Rounded.SportsEsports,
+                                    title = "Select a game",
+                                    message = "Tap any title on the left to view ratings, screenshots, trailers, and list options."
+                                )
+                            }
+                        }
+                    } else if (selectedGameId != null) {
                         val currentDetailId = detailState.detail?.id
                         val assignedCount = currentDetailId?.let { id ->
                             libraryGames.firstOrNull { it.game.id == id }?.categoryIds?.size ?: 0
@@ -233,57 +287,48 @@ private fun GameVaultRoot(
                             assignedCategoryCount = assignedCount,
                             favoriteIds = favoriteIds,
                             categorizedIds = categorizedIds,
-                            showBackButton = false,
+                            showBackButton = true,
                             onBack = { viewModel.clearSelectedGame() },
                             onRetry = { viewModel.retryDetail() },
                             onToggleFavorite = viewModel::toggleFavorite,
                             onOpenLists = viewModel::openListsSheet,
-                            onSimilarGameClick = { viewModel.openGameDetail(it.id) }
+                            onSimilarGameClick = { viewModel.openGameDetail(it.id) },
+                            modifier = Modifier.fillMaxSize()
                         )
                     } else {
-                        EmptyStateView(
-                            icon = Icons.Rounded.SportsEsports,
-                            title = "Select a game",
-                            message = "Tap any title on the left to view ratings, screenshots, trailers, and list options."
+                        PrimaryTabContent(
+                            activeTab = activeTab,
+                            homeState = homeState,
+                            searchState = searchState,
+                            libraryGames = libraryGames,
+                            categories = categories,
+                            settings = settings,
+                            healthState = healthState,
+                            hasStoredCredentials = hasStoredCredentials,
+                            favoriteIds = favoriteIds,
+                            categorizedIds = categorizedIds,
+                            isWideScreen = useRail,
+                            onNavigateExplore = { activeTab = TopTab.EXPLORE },
+                            viewModel = viewModel,
+                            modifier = Modifier.fillMaxSize()
                         )
                     }
                 }
-            } else if (selectedGameId != null) {
-                val currentDetailId = detailState.detail?.id
-                val assignedCount = currentDetailId?.let { id ->
-                    libraryGames.firstOrNull { it.game.id == id }?.categoryIds?.size ?: 0
-                } ?: 0
-                DetailScreen(
-                    state = detailState,
-                    isFavorite = currentDetailId != null && favoriteIds.contains(currentDetailId),
-                    assignedCategoryCount = assignedCount,
-                    favoriteIds = favoriteIds,
-                    categorizedIds = categorizedIds,
-                    showBackButton = true,
-                    onBack = { viewModel.clearSelectedGame() },
-                    onRetry = { viewModel.retryDetail() },
-                    onToggleFavorite = viewModel::toggleFavorite,
-                    onOpenLists = viewModel::openListsSheet,
-                    onSimilarGameClick = { viewModel.openGameDetail(it.id) },
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                PrimaryTabContent(
-                    activeTab = activeTab,
-                    homeState = homeState,
-                    searchState = searchState,
-                    libraryGames = libraryGames,
-                    categories = categories,
-                    settings = settings,
-                    healthState = healthState,
-                    hasStoredCredentials = hasStoredCredentials,
-                    favoriteIds = favoriteIds,
-                    categorizedIds = categorizedIds,
-                    isWideScreen = useRail,
-                    onNavigateExplore = { activeTab = TopTab.EXPLORE },
-                    viewModel = viewModel,
-                    modifier = Modifier.fillMaxSize()
-                )
+
+                // Floating glass capsule bottom navigation bar (phones)
+                if (!useRail && selectedGameId == null) {
+                    FloatingGlassCapsuleNavBar(
+                        activeTab = activeTab,
+                        onSelectTab = { tab ->
+                            activeTab = tab
+                            viewModel.clearSelectedGame()
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                    )
+                }
             }
         }
     }
@@ -299,6 +344,120 @@ private fun GameVaultRoot(
             onToggleCategory = { catId -> viewModel.toggleGameInCategory(game, catId) },
             onCreateCategory = { name, color, icon -> viewModel.createCategory(name, color, icon) },
             onDismiss = { viewModel.closeListsSheet() }
+        )
+    }
+}
+
+@Composable
+private fun FloatingGlassCapsuleNavBar(
+    activeTab: TopTab,
+    onSelectTab: (TopTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val capsuleShape = RoundedCornerShape(32.dp)
+    val dark = isAmoledDark()
+    val shadowColor = if (dark) Color(0xFF6366F1).copy(alpha = 0.34f) else Color(0xFF1E1B4B).copy(alpha = 0.22f)
+    val blurModifier = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        Modifier.blur(26.dp)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 420.dp)
+            .shadow(
+                elevation = 20.dp,
+                shape = capsuleShape,
+                ambientColor = shadowColor,
+                spotColor = shadowColor
+            )
+            .clip(capsuleShape)
+    ) {
+        // Dedicated blurred frosted capsule layer (keeps icons & labels razor-sharp)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .then(blurModifier)
+                .background(glassFillBrush(emphasized = true))
+        )
+        // Frosted inner top-edge sheen
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(glassFrostSheenBrush())
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TopTab.entries.forEach { tab ->
+                val selected = activeTab == tab
+                val pillColor by animateColorAsState(
+                    targetValue = if (selected) {
+                        if (dark) MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    } else Color.Transparent,
+                    label = "pillColor"
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) {
+                        if (dark) Color(0xFFE0E7FF) else MaterialTheme.colorScheme.primary
+                    } else MaterialTheme.colorScheme.onSurfaceVariant,
+                    label = "contentColor"
+                )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected) 1.08f else 0.96f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    label = "iconScale"
+                )
+
+                val itemShape = RoundedCornerShape(24.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(itemShape)
+                        .background(pillColor)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onSelectTab(tab) }
+                        )
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                            contentDescription = tab.label,
+                            tint = contentColor,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .scale(iconScale)
+                        )
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = contentColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+        // Crisp rim-light capsule border drawn over the blurred layer
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .border(glassBorderStroke(emphasized = true, width = 1.25.dp), capsuleShape)
         )
     }
 }

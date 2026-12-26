@@ -50,8 +50,10 @@ import com.gamevault.core.model.GameSummary
 import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.ErrorBanner
 import com.gamevault.core.ui.components.GameCard
+import com.gamevault.core.ui.components.GlassCard
 import com.gamevault.core.ui.components.RatingBadge
 import com.gamevault.core.ui.components.ShimmerGameCard
+import com.gamevault.core.ui.components.statusSuccessColor
 
 data class HomeUiState(
     val isLoading: Boolean = true,
@@ -79,11 +81,11 @@ fun HomeScreen(
         onRefresh = onRefresh,
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.Transparent)
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 28.dp),
+            contentPadding = PaddingValues(bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
             item {
@@ -210,21 +212,22 @@ private fun HomeHeader(mode: String?, onOpenSearch: () -> Unit) {
                 )
                 if (!mode.isNullOrBlank()) {
                     val isLive = mode.equals("LIVE", ignoreCase = true)
+                    val okColor = statusSuccessColor()
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (isLive) Color(0xFF16A34A).copy(alpha = 0.16f)
+                        color = if (isLive) okColor.copy(alpha = 0.16f)
                         else MaterialTheme.colorScheme.primaryContainer,
                         border = BorderStroke(
                             1.dp,
-                            if (isLive) Color(0xFF16A34A).copy(alpha = 0.45f)
-                            else MaterialTheme.colorScheme.outlineVariant
+                            if (isLive) okColor.copy(alpha = 0.55f)
+                            else MaterialTheme.colorScheme.outline
                         )
                     ) {
                         Text(
                             text = if (isLive) "LIVE" else "MOCK",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isLive) Color(0xFF16A34A) else MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = if (isLive) okColor else MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
@@ -261,15 +264,14 @@ private fun SpotlightHero(
     modifier: Modifier = Modifier
 ) {
     val height = if (isWideScreen) 290.dp else 230.dp
-    Surface(
+    GlassCard(
         modifier = modifier
             .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onClick),
+            .height(height),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        emphasized = true,
+        elevation = 8.dp,
+        onClick = onClick
     ) {
         Box(Modifier.fillMaxSize()) {
             AsyncImage(

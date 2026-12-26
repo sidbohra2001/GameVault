@@ -68,6 +68,7 @@ import com.gamevault.core.model.GameDetail
 import com.gamevault.core.model.GameSummary
 import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.GameCard
+import com.gamevault.core.ui.components.GlassCard
 import com.gamevault.core.ui.components.RatingBadge
 import java.util.Locale
 
@@ -99,7 +100,7 @@ fun DetailScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.Transparent)
     ) {
         when {
             state.isLoading && state.detail == null -> {
@@ -463,14 +464,15 @@ fun DetailScreen(
 
 @Composable
 private fun MetricTile(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(
+    GlassCard(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        elevation = 2.dp
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

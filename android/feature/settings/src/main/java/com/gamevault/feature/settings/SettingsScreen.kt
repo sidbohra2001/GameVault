@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import com.gamevault.core.model.AppSettings
 import com.gamevault.core.model.BackendHealth
 import com.gamevault.core.model.ThemeMode
+import com.gamevault.core.ui.components.GlassCard
+import com.gamevault.core.ui.components.statusSuccessColor
 
 data class HealthCheckState(
     val isChecking: Boolean = false,
@@ -65,8 +67,8 @@ fun SettingsScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
+            .background(Color.Transparent),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -89,7 +91,7 @@ fun SettingsScreen(
             SettingsCard(title = "Appearance", icon = Icons.Rounded.Palette) {
                 val modes = listOf(
                     Triple(ThemeMode.LIGHT, "Light", Icons.Rounded.LightMode),
-                    Triple(ThemeMode.AMOLED_DARK, "AMOLED", Icons.Rounded.DarkMode),
+                    Triple(ThemeMode.AMOLED_DARK, "Dark", Icons.Rounded.DarkMode),
                     Triple(ThemeMode.SYSTEM, "System", Icons.Rounded.SettingsBrightness)
                 )
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -105,7 +107,7 @@ fun SettingsScreen(
                     }
                 }
                 Text(
-                    text = "AMOLED uses true #000000 black background with stepped surface layers for crisp contrast.",
+                    text = "Dark mode uses a true #000000 black background with stepped frosted surfaces for crisp contrast.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -173,9 +175,14 @@ fun SettingsScreen(
 
                 healthState.health?.let { h ->
                     val isLive = h.mode.equals("LIVE", ignoreCase = true)
+                    val okColor = statusSuccessColor()
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = (if (isLive) Color(0xFF16A34A) else MaterialTheme.colorScheme.primary).copy(alpha = 0.12f),
+                        color = (if (isLive) okColor else MaterialTheme.colorScheme.primary).copy(alpha = 0.14f),
+                        border = BorderStroke(
+                            1.dp,
+                            (if (isLive) okColor else MaterialTheme.colorScheme.primary).copy(alpha = 0.45f)
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -186,12 +193,13 @@ fun SettingsScreen(
                                 Icon(
                                     Icons.Rounded.CheckCircle,
                                     contentDescription = null,
-                                    tint = if (isLive) Color(0xFF16A34A) else MaterialTheme.colorScheme.primary,
+                                    tint = if (isLive) okColor else MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     "Connected • Mode: ${h.mode}",
-                                    style = MaterialTheme.typography.titleSmall
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             if (h.cacheEntries.isNotEmpty()) {
@@ -232,10 +240,10 @@ private fun SettingsCard(
     icon: ImageVector,
     content: @Composable () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    GlassCard(
+        shape = RoundedCornerShape(22.dp),
+        emphasized = true,
+        elevation = 4.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -244,7 +252,7 @@ private fun SettingsCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text(title, style = MaterialTheme.typography.titleLarge)
+                Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
             }
             content()
         }

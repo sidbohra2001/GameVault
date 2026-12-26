@@ -121,13 +121,11 @@ fun GameCard(
         label = "heartColor"
     )
 
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
+    GlassCard(
+        modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        elevation = 3.dp,
+        onClick = onClick
     ) {
         Column {
             Box(
@@ -275,11 +273,10 @@ fun ShimmerGameCard(modifier: Modifier = Modifier) {
         start = Offset(x, 0f),
         end = Offset(x + 260f, 260f)
     )
-    Surface(
+    GlassCard(
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        elevation = 2.dp
     ) {
         Column {
             Box(
@@ -353,11 +350,11 @@ fun ErrorBanner(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    GlassCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        shape = RoundedCornerShape(16.dp),
+        emphasized = true,
+        elevation = 4.dp
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -497,10 +494,10 @@ private fun SheetToggleRow(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
-        color = if (selected) accentColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainer,
+        color = if (selected) accentColor.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f),
         border = BorderStroke(
             1.dp,
-            if (selected) accentColor.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+            if (selected) accentColor.copy(alpha = 0.60f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
         ),
         modifier = Modifier.fillMaxWidth()
     ) {

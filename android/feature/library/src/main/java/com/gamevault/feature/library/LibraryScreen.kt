@@ -69,6 +69,7 @@ import com.gamevault.core.ui.components.CategoryEditorDialog
 import com.gamevault.core.ui.components.CategoryIcons
 import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.GameCard
+import com.gamevault.core.ui.components.GlassCard
 import com.gamevault.core.ui.components.categoryIconFor
 import com.gamevault.core.ui.components.parseHexColor
 
@@ -131,7 +132,7 @@ fun LibraryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(Color.Transparent)
     ) {
         Column(
             modifier = Modifier
@@ -290,7 +291,7 @@ fun LibraryScreen(
 
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 152.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.weight(1f)
@@ -398,10 +399,9 @@ fun LibraryScreen(
                 } else {
                     categories.forEach { cat ->
                         val accent = parseHexColor(cat.colorHex)
-                        Surface(
+                        GlassCard(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            elevation = 2.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
