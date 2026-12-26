@@ -1,6 +1,7 @@
 package com.gamevault.core.network
 
 import com.gamevault.core.model.DiscoverFeed
+import com.gamevault.core.model.DiscoverSection
 import com.gamevault.core.model.FilterOption
 import com.gamevault.core.model.FilterOptions
 import com.gamevault.core.model.GameDetail
@@ -114,6 +115,27 @@ object InAppMockCatalog {
             topRated = summaries.filter { it.displayRating != null }.sortedByDescending { it.displayRating },
             upcoming = summaries.filter { (it.releaseYear ?: 0) >= 2027 },
             recentlyReleased = summaries.filter { it.releaseYear == 2026 }
+        )
+    }
+
+    fun discoverSection(section: DiscoverSection, page: Int, size: Int): PagedResult<GameSummary> {
+        val summaries = games.map { it.toSummary() }
+        val pool = when (section) {
+            DiscoverSection.TRENDING -> summaries
+            DiscoverSection.TOP_RATED -> summaries.filter { it.displayRating != null }.sortedByDescending { it.displayRating }
+            DiscoverSection.UPCOMING -> summaries.filter { (it.releaseYear ?: 0) >= 2027 }
+            DiscoverSection.RECENT -> summaries.filter { it.releaseYear == 2026 }
+        }
+        val safePage = page.coerceAtLeast(0)
+        val safeSize = size.coerceIn(1, 50)
+        val from = safePage * safeSize
+        val slice = if (from >= pool.size) emptyList() else pool.subList(from, minOf(from + safeSize, pool.size))
+        return PagedResult(
+            items = slice,
+            page = safePage,
+            size = safeSize,
+            totalItems = pool.size,
+            hasNext = from + safeSize < pool.size
         )
     }
 

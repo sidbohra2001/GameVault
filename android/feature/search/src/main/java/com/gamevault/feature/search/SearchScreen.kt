@@ -55,9 +55,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.gamevault.core.model.CurrencyRate
 import com.gamevault.core.model.FilterOptions
+import com.gamevault.core.model.GamePriceInfo
 import com.gamevault.core.model.GameSummary
 import com.gamevault.core.model.SearchSort
+import java.util.Locale
 import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.ErrorBanner
 import com.gamevault.core.ui.components.GameCard
@@ -100,7 +103,9 @@ fun SearchScreen(
     onGameClick: (GameSummary) -> Unit,
     onToggleFavorite: (GameSummary) -> Unit,
     onOpenLists: (GameSummary) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    priceMap: Map<String, GamePriceInfo?> = emptyMap(),
+    currencyRate: CurrencyRate = CurrencyRate()
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
 
@@ -283,13 +288,16 @@ fun SearchScreen(
                 }
             } else {
                 items(state.items, key = { it.id }) { game ->
+                    val price = priceMap[game.title.lowercase(Locale.US)]
                     GameCard(
                         game = game,
                         isFavorite = favoriteIds.contains(game.id),
                         isCategorized = categorizedIds.contains(game.id),
                         onClick = { onGameClick(game) },
                         onToggleFavorite = { onToggleFavorite(game) },
-                        onOpenLists = { onOpenLists(game) }
+                        onOpenLists = { onOpenLists(game) },
+                        priceLabel = price?.cardPriceLabel(currencyRate),
+                        isDiscounted = (price?.bestSavingsPercent ?: 0) > 0 || price?.isFreeToPlay == true
                     )
                 }
                 if (state.hasNext) {

@@ -60,10 +60,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.gamevault.core.model.CurrencyRate
+import com.gamevault.core.model.GamePriceInfo
 import com.gamevault.core.model.GameSummary
 import com.gamevault.core.model.LibraryGame
 import com.gamevault.core.model.LibrarySort
 import com.gamevault.core.model.UserCategory
+import java.util.Locale
 import com.gamevault.core.ui.components.CategoryColors
 import com.gamevault.core.ui.components.CategoryEditorDialog
 import com.gamevault.core.ui.components.CategoryIcons
@@ -91,7 +94,9 @@ fun LibraryScreen(
     onUpdateCategory: (id: Long, name: String, colorHex: String, iconKey: String) -> Unit,
     onDeleteCategory: (id: Long) -> Unit,
     onExploreClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    priceMap: Map<String, GamePriceInfo?> = emptyMap(),
+    currencyRate: CurrencyRate = CurrencyRate()
 ) {
     var activeFilter by remember { mutableStateOf<LibraryFilter>(LibraryFilter.AllSaved) }
     var searchQuery by remember { mutableStateOf("") }
@@ -313,13 +318,16 @@ fun LibraryScreen(
                 }
             } else {
                 items(filteredGames, key = { it.game.id }) { entry ->
+                    val price = priceMap[entry.game.title.lowercase(Locale.US)]
                     GameCard(
                         game = entry.game,
                         isFavorite = entry.isFavorite,
                         isCategorized = entry.categoryIds.isNotEmpty(),
                         onClick = { onGameClick(entry.game) },
                         onToggleFavorite = { onToggleFavorite(entry.game) },
-                        onOpenLists = { onOpenLists(entry.game) }
+                        onOpenLists = { onOpenLists(entry.game) },
+                        priceLabel = price?.cardPriceLabel(currencyRate),
+                        isDiscounted = (price?.bestSavingsPercent ?: 0) > 0 || price?.isFreeToPlay == true
                     )
                 }
             }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Bookmark
@@ -33,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,8 +47,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.gamevault.core.model.CurrencyRate
 import com.gamevault.core.model.DiscoverFeed
+import com.gamevault.core.model.DiscoverSection
+import com.gamevault.core.model.GamePriceInfo
 import com.gamevault.core.model.GameSummary
+import java.util.Locale
 import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.ErrorBanner
 import com.gamevault.core.ui.components.GameCard
@@ -71,10 +77,13 @@ fun HomeScreen(
     isWideScreen: Boolean,
     onRefresh: () -> Unit,
     onOpenSearch: () -> Unit,
+    onSeeAll: (DiscoverSection) -> Unit = {},
     onGameClick: (GameSummary) -> Unit,
     onToggleFavorite: (GameSummary) -> Unit,
     onOpenLists: (GameSummary) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    priceMap: Map<String, GamePriceInfo?> = emptyMap(),
+    currencyRate: CurrencyRate = CurrencyRate()
 ) {
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
@@ -114,7 +123,7 @@ fun HomeScreen(
                     EmptyStateView(
                         icon = Icons.Rounded.SportsEsports,
                         title = "Unable to load games",
-                        message = "Check your internet connection and Twitch credentials in Settings.",
+                        message = "Check your internet connection and keys in Settings.",
                         actionLabel = "Retry",
                         onAction = onRefresh
                     )
@@ -137,12 +146,14 @@ fun HomeScreen(
 
                 item {
                     GameCarouselSection(
-                        title = "Trending Now",
-                        subtitle = "Most talked-about titles",
+                        section = DiscoverSection.TRENDING,
                         games = feed.trending,
                         favoriteIds = favoriteIds,
                         categorizedIds = categorizedIds,
                         isWideScreen = isWideScreen,
+                        priceMap = priceMap,
+                        currencyRate = currencyRate,
+                        onSeeAll = { onSeeAll(DiscoverSection.TRENDING) },
                         onGameClick = onGameClick,
                         onToggleFavorite = onToggleFavorite,
                         onOpenLists = onOpenLists
@@ -151,12 +162,14 @@ fun HomeScreen(
 
                 item {
                     GameCarouselSection(
-                        title = "Top Rated",
-                        subtitle = "Critically acclaimed hits",
+                        section = DiscoverSection.TOP_RATED,
                         games = feed.topRated,
                         favoriteIds = favoriteIds,
                         categorizedIds = categorizedIds,
                         isWideScreen = isWideScreen,
+                        priceMap = priceMap,
+                        currencyRate = currencyRate,
+                        onSeeAll = { onSeeAll(DiscoverSection.TOP_RATED) },
                         onGameClick = onGameClick,
                         onToggleFavorite = onToggleFavorite,
                         onOpenLists = onOpenLists
@@ -165,12 +178,14 @@ fun HomeScreen(
 
                 item {
                     GameCarouselSection(
-                        title = "Upcoming Releases",
-                        subtitle = "On the radar",
+                        section = DiscoverSection.UPCOMING,
                         games = feed.upcoming,
                         favoriteIds = favoriteIds,
                         categorizedIds = categorizedIds,
                         isWideScreen = isWideScreen,
+                        priceMap = priceMap,
+                        currencyRate = currencyRate,
+                        onSeeAll = { onSeeAll(DiscoverSection.UPCOMING) },
                         onGameClick = onGameClick,
                         onToggleFavorite = onToggleFavorite,
                         onOpenLists = onOpenLists
@@ -179,12 +194,14 @@ fun HomeScreen(
 
                 item {
                     GameCarouselSection(
-                        title = "Recently Released",
-                        subtitle = "Freshly launched",
+                        section = DiscoverSection.RECENT,
                         games = feed.recentlyReleased,
                         favoriteIds = favoriteIds,
                         categorizedIds = categorizedIds,
                         isWideScreen = isWideScreen,
+                        priceMap = priceMap,
+                        currencyRate = currencyRate,
+                        onSeeAll = { onSeeAll(DiscoverSection.RECENT) },
                         onGameClick = onGameClick,
                         onToggleFavorite = onToggleFavorite,
                         onOpenLists = onOpenLists
@@ -384,12 +401,14 @@ private fun SpotlightHero(
 
 @Composable
 private fun GameCarouselSection(
-    title: String,
-    subtitle: String,
+    section: DiscoverSection,
     games: List<GameSummary>,
     favoriteIds: Set<Long>,
     categorizedIds: Set<Long>,
     isWideScreen: Boolean,
+    priceMap: Map<String, GamePriceInfo?>,
+    currencyRate: CurrencyRate,
+    onSeeAll: () -> Unit,
     onGameClick: (GameSummary) -> Unit,
     onToggleFavorite: (GameSummary) -> Unit,
     onOpenLists: (GameSummary) -> Unit
@@ -397,15 +416,33 @@ private fun GameCarouselSection(
     if (games.isEmpty()) return
     val cardWidth = if (isWideScreen) 176.dp else 150.dp
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.padding(horizontal = 18.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(section.title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                Text(section.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = onSeeAll) {
+                Text("See all")
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = "See all ${section.title}",
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(games, key = { "${title}_${it.id}" }) { game ->
+            items(games, key = { "${section.name}_${it.id}" }) { game ->
+                val price = priceMap[game.title.lowercase(Locale.US)]
                 GameCard(
                     game = game,
                     isFavorite = favoriteIds.contains(game.id),
@@ -413,6 +450,8 @@ private fun GameCarouselSection(
                     onClick = { onGameClick(game) },
                     onToggleFavorite = { onToggleFavorite(game) },
                     onOpenLists = { onOpenLists(game) },
+                    priceLabel = price?.cardPriceLabel(currencyRate),
+                    isDiscounted = (price?.bestSavingsPercent ?: 0) > 0 || price?.isFreeToPlay == true,
                     modifier = Modifier.width(cardWidth)
                 )
             }

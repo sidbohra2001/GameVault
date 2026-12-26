@@ -64,7 +64,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.gamevault.core.model.CurrencyRate
 import com.gamevault.core.model.GameDetail
+import com.gamevault.core.model.GamePriceInfo
 import com.gamevault.core.model.GameSummary
 import com.gamevault.core.ui.components.EmptyStateView
 import com.gamevault.core.ui.components.GameCard
@@ -75,6 +77,10 @@ import java.util.Locale
 data class DetailUiState(
     val isLoading: Boolean = true,
     val detail: GameDetail? = null,
+    val priceInfo: GamePriceInfo? = null,
+    val priceDiagnostic: String? = null,
+    val isPriceRetryable: Boolean = false,
+    val isPriceLoading: Boolean = false,
     val error: String? = null
 )
 
@@ -90,10 +96,13 @@ fun DetailScreen(
     useCloseButton: Boolean = false,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onRetryPrice: (() -> Unit)? = null,
     onToggleFavorite: (GameSummary) -> Unit,
     onOpenLists: (GameSummary) -> Unit,
     onSimilarGameClick: (GameSummary) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    priceMap: Map<String, GamePriceInfo?> = emptyMap(),
+    currencyRate: CurrencyRate = CurrencyRate()
 ) {
     val context = LocalContext.current
     var galleryStartIndex by remember { mutableStateOf<Int?>(null) }
@@ -113,7 +122,7 @@ fun DetailScreen(
                 EmptyStateView(
                     icon = Icons.Rounded.Refresh,
                     title = "Couldn't load game details",
-                    message = state.error ?: "Check your backend connection and try again.",
+                    message = state.error ?: "Check your connection and try again.",
                     actionLabel = "Retry",
                     onAction = onRetry,
                     modifier = Modifier.align(Alignment.Center)
@@ -293,6 +302,17 @@ fun DetailScreen(
                         }
                     }
 
+                    // PC Pricing, Benchmark Rate Graph & Store Comparison (via CheapShark)
+                    item {
+                        PriceChartCard(
+                            priceInfo = state.priceInfo,
+                            isLoading = state.isPriceLoading,
+                            diagnosticMessage = state.priceDiagnostic,
+                            currencyRate = currencyRate,
+                            onRetry = if (state.isPriceRetryable) onRetryPrice else null
+                        )
+                    }
+
                     // Summary & Storyline
                     if (game.summary.isNotBlank()) {
                         item {
@@ -433,6 +453,7 @@ fun DetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     items(game.similarGames, key = { it.id }) { similar ->
+                                        val simPrice = priceMap[similar.title.lowercase(Locale.US)]
                                         GameCard(
                                             game = similar,
                                             isFavorite = favoriteIds.contains(similar.id),
@@ -440,6 +461,8 @@ fun DetailScreen(
                                             onClick = { onSimilarGameClick(similar) },
                                             onToggleFavorite = { onToggleFavorite(similar) },
                                             onOpenLists = { onOpenLists(similar) },
+                                            priceLabel = simPrice?.cardPriceLabel(currencyRate),
+                                            isDiscounted = (simPrice?.bestSavingsPercent ?: 0) > 0 || simPrice?.isFreeToPlay == true,
                                             modifier = Modifier.width(148.dp)
                                         )
                                     }

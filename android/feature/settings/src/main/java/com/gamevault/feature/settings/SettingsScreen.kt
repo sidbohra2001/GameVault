@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,6 +46,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.gamevault.core.model.AppSettings
 import com.gamevault.core.model.BackendHealth
+import com.gamevault.core.model.CurrencyOption
+import com.gamevault.core.model.CurrencyRate
 import com.gamevault.core.model.ThemeMode
 import com.gamevault.core.ui.components.GlassCard
 import com.gamevault.core.ui.components.statusSuccessColor
@@ -52,13 +58,16 @@ data class HealthCheckState(
     val error: String? = null
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    currencyRate: CurrencyRate,
     healthState: HealthCheckState,
     hasStoredCredentials: Boolean,
     onThemeChange: (ThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
+    onCurrencyChange: (CurrencyOption) -> Unit,
     onOpenCredentialsSetup: () -> Unit,
     onClearCredentials: () -> Unit,
     onTestConnection: () -> Unit,
@@ -127,6 +136,33 @@ fun SettingsScreen(
                         checked = settings.dynamicColor,
                         onCheckedChange = onDynamicColorChange
                     )
+                }
+            }
+        }
+
+        // Pricing Currency Card
+        item {
+            SettingsCard(title = "Pricing Currency", icon = Icons.Rounded.CurrencyExchange) {
+                Text(
+                    text = if (settings.currency == CurrencyOption.AUTO) {
+                        "Auto-detected from device locale: ${currencyRate.code} (${currencyRate.symbol.trim()})"
+                    } else {
+                        "Displaying PC deals & rate graphs in ${currencyRate.code} (${currencyRate.symbol.trim()})"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    CurrencyOption.entries.forEach { option ->
+                        FilterChip(
+                            selected = settings.currency == option,
+                            onClick = { onCurrencyChange(option) },
+                            label = { Text(option.label) }
+                        )
+                    }
                 }
             }
         }

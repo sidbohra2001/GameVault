@@ -61,6 +61,13 @@ data class GameDetail(
     )
 }
 
+enum class DiscoverSection(val title: String, val subtitle: String) {
+    TRENDING("Trending Now", "Most talked-about titles"),
+    TOP_RATED("Top Rated", "Critically acclaimed hits"),
+    UPCOMING("Upcoming Releases", "On the radar"),
+    RECENT("Recently Released", "Freshly launched")
+}
+
 data class DiscoverFeed(
     val mode: String,
     val trending: List<GameSummary>,
@@ -106,6 +113,55 @@ data class UserCategory(
     val sortOrder: Int = 0
 )
 
+data class StoreDeal(
+    val storeId: String,
+    val storeName: String,
+    val price: Double,
+    val retailPrice: Double,
+    val savingsPercent: Int,
+    val dealUrl: String
+)
+
+data class SteamRegionalPrice(
+    val currencyCode: String,
+    val initialPrice: Double,
+    val finalPrice: Double,
+    val discountPercent: Int,
+    val initialFormatted: String,
+    val finalFormatted: String,
+    val isFree: Boolean = false
+)
+
+data class PriceHistoryPoint(
+    val priceUsd: Double,
+    val recordedAtMs: Long,
+    val source: String
+)
+
+data class GamePriceInfo(
+    val cheapSharkGameId: String,
+    val title: String,
+    val steamAppId: String?,
+    val currentBestPrice: Double,
+    val retailPrice: Double,
+    val bestSavingsPercent: Int,
+    val cheapestEverPrice: Double?,
+    val cheapestEverDateEpochSec: Long?,
+    val deals: List<StoreDeal> = emptyList(),
+    val hasActiveDeals: Boolean = true,
+    val steamRegionalPrice: SteamRegionalPrice? = null,
+    val localHistory: List<PriceHistoryPoint> = emptyList(),
+    val isFreeToPlay: Boolean = false,
+    val fetchedAtMs: Long = System.currentTimeMillis()
+) {
+    fun cardPriceLabel(currencyRate: CurrencyRate): String? = when {
+        isFreeToPlay -> "Free to Play"
+        steamRegionalPrice != null -> steamRegionalPrice.finalFormatted
+        hasActiveDeals -> currencyRate.format(currentBestPrice)
+        else -> null
+    }
+}
+
 data class LibraryGame(
     val game: GameSummary,
     val isFavorite: Boolean,
@@ -119,9 +175,41 @@ enum class ThemeMode {
     SYSTEM
 }
 
+enum class CurrencyOption(val code: String, val label: String) {
+    AUTO("AUTO", "Auto"),
+    USD("USD", "USD ($)"),
+    INR("INR", "INR (₹)"),
+    EUR("EUR", "EUR (€)"),
+    GBP("GBP", "GBP (£)"),
+    CAD("CAD", "CAD ($)"),
+    AUD("AUD", "AUD ($)"),
+    JPY("JPY", "JPY (¥)"),
+    BRL("BRL", "BRL (R$)"),
+    SGD("SGD", "SGD ($)"),
+    AED("AED", "AED")
+}
+
+data class CurrencyRate(
+    val code: String = "USD",
+    val rateFromUsd: Double = 1.0,
+    val symbol: String = "$"
+) {
+    fun format(usdAmount: Double): String {
+        if (usdAmount <= 0.0) return "Free"
+        val converted = usdAmount * rateFromUsd
+        return when (code.uppercase()) {
+            "JPY", "KRW" -> String.format(java.util.Locale.US, "%s%,.0f", symbol, converted)
+            "INR" -> String.format(java.util.Locale.US, "%s%,.0f", symbol, converted)
+            "AED" -> String.format(java.util.Locale.US, "AED %.2f", converted)
+            else -> String.format(java.util.Locale.US, "%s%.2f", symbol, converted)
+        }
+    }
+}
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
-    val dynamicColor: Boolean = false
+    val dynamicColor: Boolean = false,
+    val currency: CurrencyOption = CurrencyOption.AUTO
 )
 
 enum class SearchSort(val apiValue: String, val label: String) {

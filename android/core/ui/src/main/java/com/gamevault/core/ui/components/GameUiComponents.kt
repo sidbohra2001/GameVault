@@ -108,7 +108,9 @@ fun GameCard(
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onOpenLists: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    priceLabel: String? = null,
+    isDiscounted: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     val heartScale by animateFloatAsState(
@@ -160,6 +162,30 @@ fun GameCard(
                             .align(Alignment.TopStart)
                             .padding(8.dp)
                     )
+                }
+
+                // Current PC Price pill (from CheapShark)
+                if (!priceLabel.isNullOrBlank()) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isDiscounted) {
+                            Color(0xFF15803D).copy(alpha = 0.94f)
+                        } else {
+                            Color.Black.copy(alpha = 0.72f)
+                        }
+                    ) {
+                        Text(
+                            text = priceLabel,
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 // Quick Favorite & Save-to-Lists pills

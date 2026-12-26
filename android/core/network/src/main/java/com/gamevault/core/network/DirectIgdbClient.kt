@@ -2,6 +2,7 @@ package com.gamevault.core.network
 
 import com.gamevault.core.model.BackendHealth
 import com.gamevault.core.model.DiscoverFeed
+import com.gamevault.core.model.DiscoverSection
 import com.gamevault.core.model.FilterOption
 import com.gamevault.core.model.FilterOptions
 import com.gamevault.core.model.GameDetail
@@ -129,6 +130,34 @@ class DirectIgdbClient(
             DiscoverFeed("LIVE", trending, topRated, upcoming, recent)
         }
         putCached(discoverCache, key, result, ttlMs = 30L * 60_000L)
+        result
+    }
+
+    suspend fun discoverSection(
+        section: DiscoverSection,
+        page: Int,
+        size: Int
+    ): PagedResult<GameSummary> = withContext(Dispatchers.IO) {
+        val safePage = page.coerceAtLeast(0)
+        val safeSize = size.coerceIn(1, 50)
+        val offset = safePage * safeSize
+        val key = "sec|${section.name}|$safePage|$safeSize|${activeMode()}"
+        getCached(searchCache, key)?.let { return@withContext it }
+
+        val result = if (!isLiveConfigured) {
+            InAppMockCatalog.discoverSection(section, safePage, safeSize)
+        } else {
+            val query = when (section) {
+                DiscoverSection.TRENDING -> buildTrending(safeSize, offset)
+                DiscoverSection.TOP_RATED -> buildTopRated(safeSize, offset)
+                DiscoverSection.UPCOMING -> buildUpcoming(safeSize, offset)
+                DiscoverSection.RECENT -> buildRecent(safeSize, offset)
+            }
+            val items = queryGames(query)
+            val hasNext = items.size >= safeSize
+            PagedResult(items, safePage, safeSize, offset + items.size + if (hasNext) 1 else 0, hasNext)
+        }
+        putCached(searchCache, key, result, ttlMs = 15L * 60_000L)
         result
     }
 
@@ -396,22 +425,22 @@ class DirectIgdbClient(
         internal fun sanitizeSearch(raw: String?): String =
             raw.orEmpty().replace("\"", "").replace("\\", "").replace(";", "").trim()
 
-        internal fun buildTrending(limit: Int): String {
+        internal fun buildTrending(limit: Int, offset: Int = 0): String {
             val now = Instant.now().epochSecond
-            return "fields $SUMMARY_FIELDS; where cover != null & first_release_date <= $now & rating_count > 15; sort hypes desc; limit ${limit.coerceIn(1, 50)};"
+            return "fields $SUMMARY_FIELDS; where cover != null & first_release_date <= $now & rating_count > 15; sort hypes desc; limit ${limit.coerceIn(1, 50)}; offset ${offset.coerceAtLeast(0)};"
         }
 
-        internal fun buildTopRated(limit: Int): String =
-            "fields $SUMMARY_FIELDS; where cover != null & aggregated_rating != null & total_rating_count > 50; sort aggregated_rating desc; limit ${limit.coerceIn(1, 50)};"
+        internal fun buildTopRated(limit: Int, offset: Int = 0): String =
+            "fields $SUMMARY_FIELDS; where cover != null & aggregated_rating != null & total_rating_count > 50; sort aggregated_rating desc; limit ${limit.coerceIn(1, 50)}; offset ${offset.coerceAtLeast(0)};"
 
-        internal fun buildUpcoming(limit: Int): String {
+        internal fun buildUpcoming(limit: Int, offset: Int = 0): String {
             val now = Instant.now().epochSecond
-            return "fields $SUMMARY_FIELDS; where cover != null & first_release_date > $now; sort first_release_date asc; limit ${limit.coerceIn(1, 50)};"
+            return "fields $SUMMARY_FIELDS; where cover != null & first_release_date > $now; sort first_release_date asc; limit ${limit.coerceIn(1, 50)}; offset ${offset.coerceAtLeast(0)};"
         }
 
-        internal fun buildRecent(limit: Int): String {
+        internal fun buildRecent(limit: Int, offset: Int = 0): String {
             val now = Instant.now().epochSecond
-            return "fields $SUMMARY_FIELDS; where cover != null & first_release_date != null & first_release_date <= $now; sort first_release_date desc; limit ${limit.coerceIn(1, 50)};"
+            return "fields $SUMMARY_FIELDS; where cover != null & first_release_date != null & first_release_date <= $now; sort first_release_date desc; limit ${limit.coerceIn(1, 50)}; offset ${offset.coerceAtLeast(0)};"
         }
 
         internal fun buildDetailById(id: Long): String =

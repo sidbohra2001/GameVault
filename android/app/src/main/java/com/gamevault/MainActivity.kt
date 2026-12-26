@@ -85,6 +85,7 @@ import com.gamevault.core.ui.components.isAmoledDark
 import com.gamevault.core.ui.theme.GameVaultTheme
 import com.gamevault.feature.detail.DetailScreen
 import com.gamevault.feature.home.HomeScreen
+import com.gamevault.feature.home.HomeSectionScreen
 import com.gamevault.feature.library.LibraryScreen
 import com.gamevault.feature.search.SearchScreen
 import com.gamevault.feature.settings.SettingsScreen
@@ -188,6 +189,7 @@ private fun GameVaultRoot(
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val homeState by viewModel.homeState.collectAsStateWithLifecycle()
+    val sectionState by viewModel.sectionState.collectAsStateWithLifecycle()
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val detailState by viewModel.detailState.collectAsStateWithLifecycle()
     val selectedGameId by viewModel.selectedGameId.collectAsStateWithLifecycle()
@@ -200,6 +202,8 @@ private fun GameVaultRoot(
     val hasCredentials by viewModel.hasCredentials.collectAsStateWithLifecycle()
     val hasStoredCredentials by viewModel.hasStoredCredentials.collectAsStateWithLifecycle()
     val showCredentialEditor by viewModel.showCredentialEditor.collectAsStateWithLifecycle()
+    val priceMap by viewModel.priceMap.collectAsStateWithLifecycle()
+    val currencyRate by viewModel.currencyRate.collectAsStateWithLifecycle()
 
     val needsSetupPrompt = !hasCredentials
 
@@ -222,9 +226,13 @@ private fun GameVaultRoot(
     val useRail = widthSizeClass != WindowWidthSizeClass.Compact
     val isTwoPane = widthSizeClass == WindowWidthSizeClass.Expanded
 
-    // Back gesture closes Detail pane on phones, medium screens, and expanded split-pane
-    BackHandler(enabled = selectedGameId != null) {
-        viewModel.clearSelectedGame()
+    // Back gesture closes Detail first, then any open Home "See all" list
+    BackHandler(enabled = selectedGameId != null || (activeTab == TopTab.HOME && sectionState != null)) {
+        if (selectedGameId != null) {
+            viewModel.clearSelectedGame()
+        } else {
+            viewModel.closeDiscoverSection()
+        }
     }
 
     AmbientGlassBackdrop {
@@ -253,6 +261,7 @@ private fun GameVaultRoot(
                                     selected = selected,
                                     onClick = {
                                         activeTab = tab
+                                        if (tab == TopTab.HOME) viewModel.closeDiscoverSection()
                                         if (!isTwoPane) viewModel.clearSelectedGame()
                                     },
                                     icon = {
@@ -288,6 +297,7 @@ private fun GameVaultRoot(
                             PrimaryTabContent(
                                 activeTab = activeTab,
                                 homeState = homeState,
+                                sectionState = sectionState,
                                 searchState = searchState,
                                 libraryGames = libraryGames,
                                 categories = categories,
@@ -297,6 +307,8 @@ private fun GameVaultRoot(
                                 favoriteIds = favoriteIds,
                                 categorizedIds = categorizedIds,
                                 isWideScreen = true,
+                                priceMap = priceMap,
+                                currencyRate = currencyRate,
                                 onNavigateExplore = { activeTab = TopTab.EXPLORE },
                                 viewModel = viewModel
                             )
@@ -324,8 +336,11 @@ private fun GameVaultRoot(
                                     categorizedIds = categorizedIds,
                                     showBackButton = true,
                                     useCloseButton = true,
+                                    priceMap = priceMap,
+                                    currencyRate = currencyRate,
                                     onBack = { viewModel.clearSelectedGame() },
                                     onRetry = { viewModel.retryDetail() },
+                                    onRetryPrice = { viewModel.retryPricing() },
                                     onToggleFavorite = viewModel::toggleFavorite,
                                     onOpenLists = viewModel::openListsSheet,
                                     onSimilarGameClick = { viewModel.openGameDetail(it.id) },
@@ -345,8 +360,11 @@ private fun GameVaultRoot(
                             favoriteIds = favoriteIds,
                             categorizedIds = categorizedIds,
                             showBackButton = true,
+                            priceMap = priceMap,
+                            currencyRate = currencyRate,
                             onBack = { viewModel.clearSelectedGame() },
                             onRetry = { viewModel.retryDetail() },
+                            onRetryPrice = { viewModel.retryPricing() },
                             onToggleFavorite = viewModel::toggleFavorite,
                             onOpenLists = viewModel::openListsSheet,
                             onSimilarGameClick = { viewModel.openGameDetail(it.id) },
@@ -356,6 +374,7 @@ private fun GameVaultRoot(
                         PrimaryTabContent(
                             activeTab = activeTab,
                             homeState = homeState,
+                            sectionState = sectionState,
                             searchState = searchState,
                             libraryGames = libraryGames,
                             categories = categories,
@@ -365,6 +384,8 @@ private fun GameVaultRoot(
                             favoriteIds = favoriteIds,
                             categorizedIds = categorizedIds,
                             isWideScreen = useRail,
+                            priceMap = priceMap,
+                            currencyRate = currencyRate,
                             onNavigateExplore = { activeTab = TopTab.EXPLORE },
                             viewModel = viewModel,
                             modifier = Modifier.fillMaxSize()
@@ -378,6 +399,7 @@ private fun GameVaultRoot(
                         activeTab = activeTab,
                         onSelectTab = { tab ->
                             activeTab = tab
+                            if (tab == TopTab.HOME) viewModel.closeDiscoverSection()
                             viewModel.clearSelectedGame()
                         },
                         modifier = Modifier
@@ -523,6 +545,7 @@ private fun FloatingGlassCapsuleNavBar(
 private fun PrimaryTabContent(
     activeTab: TopTab,
     homeState: com.gamevault.feature.home.HomeUiState,
+    sectionState: com.gamevault.feature.home.SectionUiState?,
     searchState: com.gamevault.feature.search.SearchUiState,
     libraryGames: List<com.gamevault.core.model.LibraryGame>,
     categories: List<com.gamevault.core.model.UserCategory>,
@@ -532,28 +555,54 @@ private fun PrimaryTabContent(
     favoriteIds: Set<Long>,
     categorizedIds: Set<Long>,
     isWideScreen: Boolean,
+    priceMap: Map<String, com.gamevault.core.model.GamePriceInfo?>,
+    currencyRate: com.gamevault.core.model.CurrencyRate,
     onNavigateExplore: () -> Unit,
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
     when (activeTab) {
-        TopTab.HOME -> HomeScreen(
-            state = homeState,
-            favoriteIds = favoriteIds,
-            categorizedIds = categorizedIds,
-            isWideScreen = isWideScreen,
-            onRefresh = { viewModel.loadHome(isRefresh = true) },
-            onOpenSearch = onNavigateExplore,
-            onGameClick = { viewModel.openGameDetail(it.id) },
-            onToggleFavorite = viewModel::toggleFavorite,
-            onOpenLists = viewModel::openListsSheet,
-            modifier = modifier
-        )
+        TopTab.HOME -> {
+            if (sectionState != null) {
+                HomeSectionScreen(
+                    state = sectionState,
+                    favoriteIds = favoriteIds,
+                    categorizedIds = categorizedIds,
+                    priceMap = priceMap,
+                    currencyRate = currencyRate,
+                    onBack = viewModel::closeDiscoverSection,
+                    onLoadMore = viewModel::loadMoreSection,
+                    onRetry = viewModel::retrySection,
+                    onGameClick = { viewModel.openGameDetail(it.id) },
+                    onToggleFavorite = viewModel::toggleFavorite,
+                    onOpenLists = viewModel::openListsSheet,
+                    modifier = modifier
+                )
+            } else {
+                HomeScreen(
+                    state = homeState,
+                    favoriteIds = favoriteIds,
+                    categorizedIds = categorizedIds,
+                    isWideScreen = isWideScreen,
+                    priceMap = priceMap,
+                    currencyRate = currencyRate,
+                    onRefresh = { viewModel.loadHome(isRefresh = true) },
+                    onOpenSearch = onNavigateExplore,
+                    onSeeAll = viewModel::openDiscoverSection,
+                    onGameClick = { viewModel.openGameDetail(it.id) },
+                    onToggleFavorite = viewModel::toggleFavorite,
+                    onOpenLists = viewModel::openListsSheet,
+                    modifier = modifier
+                )
+            }
+        }
 
         TopTab.EXPLORE -> SearchScreen(
             state = searchState,
             favoriteIds = favoriteIds,
             categorizedIds = categorizedIds,
+            priceMap = priceMap,
+            currencyRate = currencyRate,
             onQueryChange = viewModel::onSearchQueryChange,
             onApplyFilters = viewModel::applyFilters,
             onClearFilters = viewModel::clearFilters,
@@ -570,6 +619,8 @@ private fun PrimaryTabContent(
         TopTab.LIBRARY -> LibraryScreen(
             libraryGames = libraryGames,
             categories = categories,
+            priceMap = priceMap,
+            currencyRate = currencyRate,
             onGameClick = { viewModel.openGameDetail(it.id) },
             onToggleFavorite = viewModel::toggleFavorite,
             onOpenLists = viewModel::openListsSheet,
@@ -582,10 +633,12 @@ private fun PrimaryTabContent(
 
         TopTab.SETTINGS -> SettingsScreen(
             settings = settings,
+            currencyRate = currencyRate,
             healthState = healthState,
             hasStoredCredentials = hasStoredCredentials,
             onThemeChange = viewModel::setThemeMode,
             onDynamicColorChange = viewModel::setDynamicColor,
+            onCurrencyChange = viewModel::setCurrency,
             onOpenCredentialsSetup = viewModel::openCredentialEditor,
             onClearCredentials = viewModel::clearTwitchCredentials,
             onTestConnection = viewModel::testBackendConnection,

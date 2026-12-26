@@ -11,16 +11,21 @@ import com.gamevault.core.database.FavoriteEntity
 import com.gamevault.core.database.GameCacheEntity
 import com.gamevault.core.database.GameCategoryCrossRef
 import com.gamevault.core.database.LibraryDao
+import com.gamevault.core.database.PriceHistoryDao
+import com.gamevault.core.database.PriceHistoryEntity
 import com.gamevault.core.database.RecentSearchEntity
 import com.gamevault.core.database.UserCategoryEntity
 import com.gamevault.core.model.AppSettings
 import com.gamevault.core.model.BackendHealth
+import com.gamevault.core.model.CurrencyOption
 import com.gamevault.core.model.DiscoverFeed
+import com.gamevault.core.model.DiscoverSection
 import com.gamevault.core.model.FilterOptions
 import com.gamevault.core.model.GameDetail
 import com.gamevault.core.model.GameSummary
 import com.gamevault.core.model.LibraryGame
 import com.gamevault.core.model.PagedResult
+import com.gamevault.core.model.PriceHistoryPoint
 import com.gamevault.core.model.SearchSort
 import com.gamevault.core.model.ThemeMode
 import com.gamevault.core.model.UserCategory
@@ -40,14 +45,19 @@ class SettingsRepository(
 ) {
     private val keyTheme = stringPreferencesKey("theme_mode")
     private val keyDynamic = booleanPreferencesKey("dynamic_color")
+    private val keyCurrency = stringPreferencesKey("currency_option")
 
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         val mode = prefs[keyTheme]?.let { raw ->
             runCatching { ThemeMode.valueOf(raw) }.getOrNull()
         } ?: ThemeMode.LIGHT
+        val currency = prefs[keyCurrency]?.let { raw ->
+            runCatching { CurrencyOption.valueOf(raw) }.getOrNull()
+        } ?: CurrencyOption.AUTO
         AppSettings(
             themeMode = mode,
-            dynamicColor = prefs[keyDynamic] ?: false
+            dynamicColor = prefs[keyDynamic] ?: false,
+            currency = currency
         )
     }
 
@@ -57,6 +67,10 @@ class SettingsRepository(
 
     suspend fun setDynamicColor(enabled: Boolean) {
         context.settingsDataStore.edit { it[keyDynamic] = enabled }
+    }
+
+    suspend fun setCurrency(option: CurrencyOption) {
+        context.settingsDataStore.edit { it[keyCurrency] = option.name }
     }
 }
 
@@ -96,6 +110,20 @@ class GameRepository(
                 .distinctBy { it.id }
             libraryDao.upsertGames(uniqueGames.map { it.toEntity(gson) })
             feed
+        }
+    }
+
+    suspend fun fetchDiscoverSection(
+        section: DiscoverSection,
+        page: Int = 0,
+        size: Int = 20
+    ): Result<PagedResult<GameSummary>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = directClient.discoverSection(section, page, size)
+            if (res.items.isNotEmpty()) {
+                libraryDao.upsertGames(res.items.map { it.toEntity(gson) })
+            }
+            res
         }
     }
 
@@ -261,6 +289,144 @@ class LibraryRepository(
 
     suspend fun deleteCategory(id: Long) = withContext(Dispatchers.IO) {
         libraryDao.deleteCategory(id)
+    }
+}
+
+class PriceHistoryRepository(
+    private val dao: PriceHistoryDao
+) {
+    companion object {
+        private const val PRICE_EPSILON = 0.01
+
+        /** Local calendar day key (e.g. 20261226) used to bucket snapshots to one minimum price per day. */
+        fun dayKeyFor(epochMs: Long, timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()): Int {
+            val cal = java.util.Calendar.getInstance(timeZone).apply { timeInMillis = epochMs }
+            return cal.get(java.util.Calendar.YEAR) * 10_000 +
+                (cal.get(java.util.Calendar.MONTH) + 1) * 100 +
+                cal.get(java.util.Calendar.DAY_OF_MONTH)
+        }
+
+        /**
+         * Collapses raw `live_snapshot` entries into at most one minimum-price entry per calendar day,
+         * and drops consecutive days whose minimum price did not change since the previous recorded day.
+         */
+        fun collapseSnapshotsToDailyMinChanges(
+            snapshots: List<PriceHistoryPoint>,
+            timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()
+        ): List<PriceHistoryPoint> {
+            val perDayMin = snapshots
+                .sortedBy { it.recordedAtMs }
+                .groupBy { dayKeyFor(it.recordedAtMs, timeZone) }
+                .toSortedMap()
+                .values
+                .map { dayEntries -> dayEntries.minBy { it.priceUsd } }
+
+            val result = mutableListOf<PriceHistoryPoint>()
+            for (entry in perDayMin) {
+                val prev = result.lastOrNull()
+                if (prev == null || kotlin.math.abs(prev.priceUsd - entry.priceUsd) > PRICE_EPSILON) {
+                    result.add(entry)
+                }
+            }
+            return result
+        }
+    }
+
+    suspend fun recordAndLoad(
+        gameId: Long,
+        currentUsd: Double,
+        cheapestEverUsd: Double?,
+        cheapestEverEpochSec: Long?,
+        nowMs: Long = System.currentTimeMillis(),
+        timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()
+    ): List<PriceHistoryPoint> = withContext(Dispatchers.IO) {
+        val existing = dao.getForGame(gameId)
+
+        // Seed the verified all-time low point once if available
+        if (cheapestEverUsd != null && cheapestEverEpochSec != null && cheapestEverEpochSec > 0L) {
+            val lowMs = cheapestEverEpochSec * 1000L
+            val hasLow = existing.any { it.source == "cheapshark_low" }
+            if (!hasLow) {
+                dao.insert(
+                    PriceHistoryEntity(
+                        gameId = gameId,
+                        priceUsd = cheapestEverUsd,
+                        recordedAtMs = lowMs,
+                        source = "cheapshark_low"
+                    )
+                )
+            }
+        }
+
+        // Collapse any existing duplicate same-day live_snapshot rows and apply daily-min / changed-since-last-day rule
+        val allSnapshots = existing.filter { it.source == "live_snapshot" }.sortedBy { it.recordedAtMs }
+        val idsToDelete = mutableListOf<Long>()
+        val keptByDay = sortedMapOf<Int, PriceHistoryEntity>()
+
+        for ((dayKey, dayRows) in allSnapshots.groupBy { dayKeyFor(it.recordedAtMs, timeZone) }.toSortedMap()) {
+            val minRow = dayRows.minBy { it.priceUsd }
+            keptByDay[dayKey] = minRow
+            dayRows.filter { it.id != minRow.id }.forEach { idsToDelete.add(it.id) }
+        }
+
+        // Drop consecutive days whose minimum price equals the previous recorded day (skip today until updated below)
+        val todayKey = dayKeyFor(nowMs, timeZone)
+        val prevDaysKept = mutableListOf<PriceHistoryEntity>()
+        for ((dayKey, row) in keptByDay) {
+            if (dayKey == todayKey) continue
+            val prev = prevDaysKept.lastOrNull()
+            if (prev == null || kotlin.math.abs(prev.priceUsd - row.priceUsd) > PRICE_EPSILON) {
+                prevDaysKept.add(row)
+            } else {
+                idsToDelete.add(row.id)
+            }
+        }
+
+        if (currentUsd >= 0.0) {
+            val todayRow = keptByDay[todayKey]
+            val prevDayRow = prevDaysKept.lastOrNull()
+            val candidateMin = if (todayRow != null) minOf(todayRow.priceUsd, currentUsd) else currentUsd
+            val changedFromPrevDay = prevDayRow == null ||
+                kotlin.math.abs(prevDayRow.priceUsd - candidateMin) > PRICE_EPSILON
+
+            when {
+                todayRow != null && !changedFromPrevDay -> {
+                    // Today's minimum ended up matching the previous recorded day -> remove redundant point
+                    idsToDelete.add(todayRow.id)
+                }
+                todayRow != null -> {
+                    if (kotlin.math.abs(candidateMin - todayRow.priceUsd) > PRICE_EPSILON) {
+                        dao.update(todayRow.copy(priceUsd = candidateMin, recordedAtMs = nowMs))
+                    }
+                }
+                changedFromPrevDay -> {
+                    dao.insert(
+                        PriceHistoryEntity(
+                            gameId = gameId,
+                            priceUsd = candidateMin,
+                            recordedAtMs = nowMs,
+                            source = "live_snapshot"
+                        )
+                    )
+                }
+            }
+        }
+
+        if (idsToDelete.isNotEmpty()) {
+            dao.deleteByIds(idsToDelete)
+        }
+
+        val reloaded = dao.getForGame(gameId)
+        val lows = reloaded
+            .filter { it.source == "cheapshark_low" }
+            .map { PriceHistoryPoint(it.priceUsd, it.recordedAtMs, it.source) }
+        val dailySnapshots = collapseSnapshotsToDailyMinChanges(
+            reloaded
+                .filter { it.source == "live_snapshot" }
+                .map { PriceHistoryPoint(it.priceUsd, it.recordedAtMs, it.source) },
+            timeZone
+        )
+        (lows + dailySnapshots).sortedBy { it.recordedAtMs }
     }
 }
 

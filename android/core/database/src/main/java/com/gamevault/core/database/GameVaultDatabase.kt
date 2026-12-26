@@ -13,6 +13,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
@@ -93,6 +94,18 @@ data class DiscoverCacheEntity(
 data class RecentSearchEntity(
     @PrimaryKey val query: String,
     val searchedAt: Long
+)
+
+@Entity(
+    tableName = "price_history",
+    indices = [Index("gameId")]
+)
+data class PriceHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val gameId: Long,
+    val priceUsd: Double,
+    val recordedAtMs: Long,
+    val source: String
 )
 
 data class CategoryWithCount(
@@ -188,6 +201,24 @@ interface CacheDao {
     suspend fun clearRecentSearches()
 }
 
+@Dao
+interface PriceHistoryDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entry: PriceHistoryEntity)
+
+    @Update
+    suspend fun update(entry: PriceHistoryEntity)
+
+    @Query("DELETE FROM price_history WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("SELECT * FROM price_history WHERE gameId = :gameId ORDER BY recordedAtMs ASC")
+    suspend fun getForGame(gameId: Long): List<PriceHistoryEntity>
+
+    @Query("SELECT * FROM price_history WHERE gameId = :gameId ORDER BY recordedAtMs DESC LIMIT 1")
+    suspend fun getLatestForGame(gameId: Long): PriceHistoryEntity?
+}
+
 @Database(
     entities = [
         GameCacheEntity::class,
@@ -195,22 +226,42 @@ interface CacheDao {
         UserCategoryEntity::class,
         GameCategoryCrossRef::class,
         DiscoverCacheEntity::class,
-        RecentSearchEntity::class
+        RecentSearchEntity::class,
+        PriceHistoryEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class GameVaultDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
     abstract fun cacheDao(): CacheDao
+    abstract fun priceHistoryDao(): PriceHistoryDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `price_history` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `gameId` INTEGER NOT NULL,
+                        `priceUsd` REAL NOT NULL,
+                        `recordedAtMs` INTEGER NOT NULL,
+                        `source` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_price_history_gameId` ON `price_history` (`gameId`)")
+            }
+        }
+
         fun build(context: Context): GameVaultDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 GameVaultDatabase::class.java,
                 "gamevault.db"
             )
+                .addMigrations(MIGRATION_1_2)
                 .addCallback(SeedStarterCategoriesCallback())
                 .fallbackToDestructiveMigration(true)
                 .build()
