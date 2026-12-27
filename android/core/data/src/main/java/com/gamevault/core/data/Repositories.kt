@@ -162,6 +162,20 @@ class GameRepository(
         }
     }
 
+    suspend fun getRecommendedGames(
+        genreIds: List<Long>,
+        excludeIds: Set<Long> = emptySet(),
+        limit: Int = 30
+    ): Result<List<GameSummary>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val items = directClient.recommendedGames(genreIds, excludeIds, limit)
+            if (items.isNotEmpty()) {
+                libraryDao.upsertGames(items.map { it.toEntity(gson) })
+            }
+            items
+        }
+    }
+
     suspend fun getFilters(forceRefresh: Boolean = false): Result<FilterOptions> = withContext(Dispatchers.IO) {
         if (!forceRefresh) {
             cachedFilters?.let { return@withContext Result.success(it) }

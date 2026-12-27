@@ -69,6 +69,7 @@ class DirectIgdbClient(
     private val searchCache = ConcurrentHashMap<String, CacheEntry<PagedResult<GameSummary>>>()
     private val detailCache = ConcurrentHashMap<Long, CacheEntry<GameDetail>>()
     private val filterCache = ConcurrentHashMap<String, CacheEntry<FilterOptions>>()
+    private val recommendationCache = ConcurrentHashMap<String, CacheEntry<List<GameSummary>>>()
 
     val isLiveConfigured: Boolean
         get() = clientId.isNotBlank() && clientSecret.isNotBlank()
@@ -82,6 +83,7 @@ class DirectIgdbClient(
         searchCache.clear()
         detailCache.clear()
         filterCache.clear()
+        recommendationCache.clear()
     }
 
     fun clearCredentials() {
@@ -158,6 +160,26 @@ class DirectIgdbClient(
             PagedResult(items, safePage, safeSize, offset + items.size + if (hasNext) 1 else 0, hasNext)
         }
         putCached(searchCache, key, result, ttlMs = 15L * 60_000L)
+        result
+    }
+
+    suspend fun recommendedGames(
+        genreIds: List<Long>,
+        excludeIds: Set<Long> = emptySet(),
+        limit: Int = 40
+    ): List<GameSummary> = withContext(Dispatchers.IO) {
+        val safeGenreIds = genreIds.filter { it > 0 }.distinct().sorted().take(4)
+        val safeLimit = limit.coerceIn(1, 50)
+        val excludeKey = excludeIds.sorted().take(40).hashCode()
+        val key = "rec_v2|${safeGenreIds.joinToString(",")}|$excludeKey|$safeLimit|${activeMode()}"
+        getCached(recommendationCache, key)?.let { return@withContext it }
+
+        val result = if (!isLiveConfigured) {
+            InAppMockCatalog.recommended(safeGenreIds, excludeIds, safeLimit)
+        } else {
+            queryGames(buildRecommended(safeGenreIds, excludeIds, safeLimit))
+        }
+        putCached(recommendationCache, key, result, ttlMs = 30L * 60_000L)
         result
     }
 
@@ -441,6 +463,35 @@ class DirectIgdbClient(
         internal fun buildRecent(limit: Int, offset: Int = 0): String {
             val now = Instant.now().epochSecond
             return "fields $SUMMARY_FIELDS; where cover != null & first_release_date != null & first_release_date <= $now; sort first_release_date desc; limit ${limit.coerceIn(1, 50)}; offset ${offset.coerceAtLeast(0)};"
+        }
+
+        internal fun buildRecommended(
+            genreIds: List<Long>,
+            excludeIds: Set<Long>,
+            limit: Int = 40
+        ): String {
+            val now = Instant.now().epochSecond
+            val minReleaseEpoch = LocalDate.now(ZoneOffset.UTC)
+                .minusYears(8)
+                .atStartOfDay()
+                .toEpochSecond(ZoneOffset.UTC)
+            val clauses = mutableListOf(
+                "cover != null",
+                "first_release_date != null",
+                "first_release_date <= $now",
+                "first_release_date >= $minReleaseEpoch",
+                "total_rating_count >= 20",
+                "(aggregated_rating >= 70 | rating >= 74)"
+            )
+            val safeGenres = genreIds.filter { it > 0 }.distinct().take(4)
+            if (safeGenres.isNotEmpty()) {
+                clauses.add("genres = (${safeGenres.joinToString(",")})")
+            }
+            val safeExclude = excludeIds.filter { it > 0 }.distinct().sorted().take(40)
+            if (safeExclude.isNotEmpty()) {
+                clauses.add("id != (${safeExclude.joinToString(",")})")
+            }
+            return "fields $SUMMARY_FIELDS; where ${clauses.joinToString(" & ")}; sort total_rating desc; limit ${limit.coerceIn(1, 50)};"
         }
 
         internal fun buildDetailById(id: Long): String =

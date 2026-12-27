@@ -170,4 +170,27 @@ object InAppMockCatalog {
 
     fun detail(id: Long): GameDetail? = games.firstOrNull { it.id == id }
     fun filters(): FilterOptions = FilterOptions(genres, platforms)
+
+    fun recommended(genreIds: List<Long>, excludeIds: Set<Long>, limit: Int = 40): List<GameSummary> {
+        val today = java.time.LocalDate.now().toString()
+        val minYear = java.time.LocalDate.now().year - 8
+        val targetGenres = genreIds.mapNotNull { id -> genres.firstOrNull { it.id == id }?.name?.lowercase() }.toSet()
+        return games
+            .asSequence()
+            .filterNot { excludeIds.contains(it.id) }
+            .filter {
+                val yr = it.releaseYear
+                it.releaseDate.isNotBlank() &&
+                    !it.releaseDate.equals("TBA", ignoreCase = true) &&
+                    it.releaseDate <= today &&
+                    (yr == null || yr >= minYear)
+            }
+            .map { it.toSummary() }
+            .sortedByDescending { summary ->
+                val matches = if (targetGenres.isEmpty()) 0 else summary.genres.count { it.lowercase() in targetGenres }
+                matches * 100.0 + (summary.displayRating ?: 0.0)
+            }
+            .take(limit.coerceIn(1, 50))
+            .toList()
+    }
 }

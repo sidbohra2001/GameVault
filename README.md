@@ -42,7 +42,8 @@ A sleek, **100% standalone**, multi-module **Android** video game database app b
 | 🏷️ | **Steam-First Hybrid Pricing** | Exact server-native regional Steam prices (`INR`, `USD`, `EUR`, `GBP`, …) & **Free to Play** detection first, quietly enriched on detail open with **CheapShark** all-time lows & multi-store comparison. |
 | 📈 | **Interactive Price History** | Tap-to-inspect **Canvas** line chart with Y-axis labels, regional **Retail** reference line, **daily minimum** Room snapshots (only recorded when price changes from the previous day), and direct **SteamDB** links. |
 | 🕹️ | **Steam Account & Play Data** | Dedicated **Accounts** tab next to Settings showing all owned Steam games with exact hashed `library_capsule` vertical posters, live **sync progress toast**, Steam ownership badges, **playtime**, **last played**, and **achievements** on game details. |
-| 🎁 | **Epic Free Games This Week** | Distinct promotional gradient section right above **Trending Now** pulling live **FREE NOW** & **COMING SOON** giveaways from Epic Games Store (zero login needed) with one-tap claim links. |
+| 🎁 | **Epic Free Games This Week** | Distinct promotional gradient section pulling live **FREE NOW** & **COMING SOON** giveaways from Epic Games Store (zero login needed) with one-tap claim links. |
+| ✨ | **Recommended For You** | Zero-secret **on-device recommender** placed above **Trending Now** with a distinct gradient — ranks modern, already-released IGDB games (8-year window, excludes owned/saved titles & unreleased/TBA games) from your **Steam playtime**, **Favorites**, and **custom lists**, with explainable *"Because you played…"* / *"Similar to…"* reasons and an always-visible onboarding state. |
 | 🗂️ | **Offline Library & Custom Lists** | One-tap **Favorites** plus unlimited **user-created categories** (custom name, color & icon) stored offline in **Room**. |
 | 📚 | **Paginated Home "See all"** | **See all →** button on *Trending Now*, *Top Rated*, *Upcoming Releases*, and *Recently Released* opening full adaptive grids with **Load more games**. |
 | 🎨 | **Frosted Glass, Light & Dark** | Floating **glass capsule bottom nav bar** (5 tabs), frosted glass cards, crisp **Light Mode**, and true **`#000000` Dark Mode** with stepped high-contrast surfaces. |
@@ -92,13 +93,13 @@ GameVault/
 └── android/                         # Kotlin 2.3 + Compose Material 3 (AGP 9.0.1, Gradle 9.1)
     ├── app/                         # AppContainer DI, MainActivity, MainViewModel, unit tests
     ├── core/
-    │   ├── model/                   # Domain models (Game, Pricing, Steam, Epic), enums & match key helper
+    │   ├── model/                   # Domain models (Game, Pricing, Steam, Epic, RecommendedGame), enums & match key helper
     │   ├── network/                 # DirectIgdb, SteamPrice, SteamLibrary, EpicFreeGames, CheapShark, FX clients
     │   ├── database/                # Room v2 DB (favorites, categories, cache, price_history + MIGRATION_1_2)
-    │   ├── data/                    # SecureCredentialStore, SettingsRepository, Game/Library/PriceHistory repos
+    │   ├── data/                    # SecureCredentialStore, RecommendationEngine, Settings & Game/Library/PriceHistory repos
     │   └── ui/                      # Light & Dark themes, GlassCard, GameCard, SteamOwnedGameCard, SteamLogoIcon
     └── feature/
-        ├── home/                    # Epic Free Games promo, Spotlight, Carousels & HomeSectionScreen ("See all")
+        ├── home/                    # Epic Free Games promo, Recommended For You, Spotlight, Carousels & HomeSectionScreen ("See all")
         ├── search/                  # Debounced Explore search, filter sheet & adaptive grid
         ├── detail/                  # Hero page, SteamPlayDataCard, PriceChartCard, gallery, trailers, similar games
         ├── library/                 # LibraryScreen (Favorites & custom lists) + AccountsScreen (Steam owned games)
@@ -169,7 +170,7 @@ GameVault/
 | **In-Memory (`DirectIgdbClient`)** | Genres & Platforms | **24 hours** |
 | **In-Memory (`DirectIgdbClient`)** | Twitch OAuth2 Bearer Token | **`expires_in - 5 min`** |
 | **In-Memory (`DirectIgdbClient`)** | Game Details | **60 minutes** |
-| **In-Memory (`DirectIgdbClient`)** | Discover Feed / "See all" Pages | **30 min / 15 min** |
+| **In-Memory (`DirectIgdbClient`)** | Discover Feed / "See all" / Recommendations | **30 min / 15 min / 30 min** |
 | **In-Memory (`DirectIgdbClient`)** | Search Queries | **10 minutes** |
 | **In-Memory (`SteamPriceClient`)** | Free-to-Play / Paid / Missing | **6 hr / 30 min / 5 min** |
 | **In-Memory (`EpicFreeGamesClient`)** | Epic Free Promotions Feed | **30 minutes** |
@@ -196,8 +197,8 @@ cd android
 # Build signed release APK (requires keystore.properties)
 .\gradlew.bat :app:assembleRelease --no-daemon
 
-# Install debug APK in-place (preserves local encrypted keys & library)
-adb install -r "app\build\outputs\apk\debug\GameVault-v1.0.0-debug.apk"
+# Install release APK in-place (preserves local encrypted keys & library)
+adb install -r "app\build\outputs\apk\release\GameVault-v1.1.1-release.apk"
 ```
 
 ---

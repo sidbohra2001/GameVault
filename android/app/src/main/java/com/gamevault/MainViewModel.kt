@@ -3,10 +3,12 @@ package com.gamevault
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.gamevault.core.data.RecommendationEngine
 import com.gamevault.core.model.AppSettings
 import com.gamevault.core.model.CurrencyOption
 import com.gamevault.core.model.CurrencyRate
 import com.gamevault.core.model.DiscoverSection
+import com.gamevault.core.model.GameDetail
 import com.gamevault.core.model.GamePriceInfo
 import com.gamevault.core.model.GameSummary
 import java.util.Locale
@@ -122,6 +124,11 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
 
     private var searchJob: Job? = null
     private var priceRetryJob: Job? = null
+    private var recommendationJob: Job? = null
+    private val detailCacheForRecs = mutableMapOf<Long, GameDetail>()
+    private val steamSeedMatchCache = mutableMapOf<String, GameSummary>()
+    private var cachedRecCandidates: List<GameSummary> = emptyList()
+    private var lastRecGenreKey: String = ""
 
     init {
         viewModelScope.launch {
@@ -132,6 +139,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             libraryGames.collect { games ->
                 prefetchPricesFor(games.map { it.game.title }.take(8))
+                scheduleRecommendationRefresh(forceNetwork = false)
             }
         }
         viewModelScope.launch {
@@ -186,6 +194,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                         .map { it.title }
                         .take(10)
                     prefetchPricesFor(titles)
+                    scheduleRecommendationRefresh(forceNetwork = isRefresh)
                 }
                 .onFailure { ex ->
                     _homeState.update {
@@ -201,6 +210,148 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                     }
                 }
         }
+    }
+
+    private fun scheduleRecommendationRefresh(forceNetwork: Boolean) {
+        recommendationJob?.cancel()
+        recommendationJob = viewModelScope.launch {
+            if (!forceNetwork) delay(250L)
+            computeRecommendations(forceNetwork)
+        }
+    }
+
+    fun refreshRecommendations(forceNetwork: Boolean = true) {
+        scheduleRecommendationRefresh(forceNetwork)
+    }
+
+    private suspend fun computeRecommendations(forceNetwork: Boolean) {
+        val currentLibrary = libraryGames.value
+        val currentSteam = _steamOwnedGames.value
+        val hasLibrary = currentLibrary.any { it.isFavorite || it.categoryIds.isNotEmpty() }
+        val hasSteam = currentSteam.isNotEmpty()
+
+        if (!hasLibrary && !hasSteam) {
+            val emptyOut = RecommendationEngine.recommend(
+                RecommendationEngine.RecommendationInput()
+            )
+            _homeState.update {
+                it.copy(
+                    recommendedGames = emptyList(),
+                    recommendedSubtitle = emptyOut.subtitle,
+                    hasRecommendationSignals = false,
+                    isLoadingRecommendations = false
+                )
+            }
+            return
+        }
+
+        _homeState.update { it.copy(isLoadingRecommendations = true, hasRecommendationSignals = true) }
+
+        // Build lookup map of known games -> genres from feed, library, details & previously matched Steam seeds
+        val cachedByTitleKey = mutableMapOf<String, GameSummary>()
+        _homeState.value.feed?.let { f ->
+            (f.trending + f.topRated + f.upcoming + f.recentlyReleased).forEach { g ->
+                cachedByTitleKey[normalizeGameTitleKey(g.title)] = g
+            }
+        }
+        currentLibrary.forEach { lib ->
+            cachedByTitleKey[normalizeGameTitleKey(lib.game.title)] = lib.game
+        }
+        detailCacheForRecs.values.forEach { d ->
+            cachedByTitleKey[normalizeGameTitleKey(d.title)] = d.toSummary()
+        }
+        steamSeedMatchCache.forEach { (k, v) -> cachedByTitleKey[k] = v }
+
+        // Resolve top 3 played Steam games once via IGDB search so Steam-only users get rich genre signals
+        if (_hasCredentials.value && hasSteam) {
+            val topSteamSeeds = currentSteam
+                .sortedWith(compareByDescending<SteamOwnedGame> { it.playtime2WeeksMin > 0 }
+                    .thenByDescending { it.playtimeForeverMin })
+                .take(3)
+            for (owned in topSteamSeeds) {
+                val key = normalizeGameTitleKey(owned.name)
+                if (cachedByTitleKey.containsKey(key)) continue
+                val found = container.gameRepository.searchGames(
+                    query = owned.name,
+                    size = 1,
+                    recordSearch = false
+                ).getOrNull()?.items?.firstOrNull()
+                if (found != null) {
+                    steamSeedMatchCache[key] = found
+                    cachedByTitleKey[key] = found
+                }
+            }
+        }
+
+        val seedSimilarGames = mutableMapOf<String, List<GameSummary>>()
+        detailCacheForRecs.values.forEach { d ->
+            if (d.similarGames.isNotEmpty()) {
+                val isSignal = currentLibrary.any { (it.isFavorite || it.categoryIds.isNotEmpty()) && it.game.id == d.id } ||
+                    _steamOwnedByKey.value.containsKey(normalizeGameTitleKey(d.title))
+                if (isSignal) {
+                    seedSimilarGames[d.title] = d.similarGames
+                }
+            }
+        }
+
+        val baseInput = RecommendationEngine.RecommendationInput(
+            libraryGames = currentLibrary,
+            steamOwnedGames = currentSteam,
+            cachedGamesByTitleKey = cachedByTitleKey,
+            seedSimilarGames = seedSimilarGames
+        )
+        val profile = RecommendationEngine.buildTasteProfile(baseInput)
+
+        // Resolve top genre names -> IGDB genre IDs using cached FilterOptions
+        val genreFilters = container.gameRepository.getFilters().getOrNull()?.genres.orEmpty()
+        val topGenreIds = profile.topGenreNames.mapNotNull { name ->
+            val lower = name.lowercase(Locale.US)
+            genreFilters.firstOrNull {
+                it.name.equals(name, ignoreCase = true) ||
+                    it.slug.equals(lower, ignoreCase = true) ||
+                    it.name.lowercase(Locale.US).contains(lower) ||
+                    lower.contains(it.name.lowercase(Locale.US))
+            }?.id
+        }.distinct().take(3)
+
+        val genreKey = topGenreIds.sorted().joinToString(",")
+        val shouldFetch = _hasCredentials.value && (forceNetwork || cachedRecCandidates.isEmpty() || genreKey != lastRecGenreKey)
+        if (shouldFetch) {
+            val excludeIds = currentLibrary
+                .filter { it.isFavorite || it.categoryIds.isNotEmpty() }
+                .map { it.game.id }
+                .toSet()
+            val fetched = container.gameRepository.getRecommendedGames(
+                genreIds = topGenreIds,
+                excludeIds = excludeIds,
+                limit = 40
+            ).getOrNull()
+            if (!fetched.isNullOrEmpty()) {
+                cachedRecCandidates = fetched
+                lastRecGenreKey = genreKey
+            }
+        }
+
+        val feedFallbackPool = _homeState.value.feed?.let { f ->
+            (f.topRated + f.trending + f.recentlyReleased).distinctBy { it.id }
+        }.orEmpty()
+
+        val result = RecommendationEngine.recommend(
+            baseInput.copy(
+                candidates = (cachedRecCandidates + feedFallbackPool).distinctBy { it.id },
+                maxResults = 12
+            )
+        )
+
+        _homeState.update {
+            it.copy(
+                recommendedGames = result.items,
+                recommendedSubtitle = result.subtitle,
+                hasRecommendationSignals = result.hasSignals,
+                isLoadingRecommendations = false
+            )
+        }
+        prefetchPricesFor(result.items.map { it.game.title }.take(6))
     }
 
     fun openDiscoverSection(section: DiscoverSection) {
@@ -423,6 +574,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
             _detailState.value = DetailUiState(isLoading = true, isPriceLoading = true)
             container.gameRepository.getGameDetail(gameId)
                 .onSuccess { detail ->
+                    detailCacheForRecs[detail.id] = detail
                     val ownedMatch = _steamOwnedByKey.value[normalizeGameTitleKey(detail.title)]
                     _detailState.value = DetailUiState(
                         isLoading = false,
@@ -806,6 +958,7 @@ class MainViewModel(private val container: AppContainer) : ViewModel() {
                         loadSteamAchievementsFor(openId, match.appId)
                     }
                 }
+                scheduleRecommendationRefresh(forceNetwork = true)
             }.onFailure { ex ->
                 _steamState.update {
                     it.copy(

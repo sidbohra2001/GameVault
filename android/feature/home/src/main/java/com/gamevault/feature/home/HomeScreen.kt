@@ -31,15 +31,21 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +69,7 @@ import com.gamevault.core.model.DiscoverSection
 import com.gamevault.core.model.EpicFreeGame
 import com.gamevault.core.model.GamePriceInfo
 import com.gamevault.core.model.GameSummary
+import com.gamevault.core.model.RecommendedGame
 import com.gamevault.core.model.normalizeGameTitleKey
 import java.time.Instant
 import java.time.ZoneId
@@ -82,6 +89,10 @@ data class HomeUiState(
     val isRefreshing: Boolean = false,
     val feed: DiscoverFeed? = null,
     val epicFreeGames: List<EpicFreeGame> = emptyList(),
+    val recommendedGames: List<RecommendedGame> = emptyList(),
+    val recommendedSubtitle: String = "Personalized from your Steam library, favorites & saved games",
+    val hasRecommendationSignals: Boolean = false,
+    val isLoadingRecommendations: Boolean = false,
     val error: String? = null
 )
 
@@ -102,6 +113,9 @@ fun HomeScreen(
     priceMap: Map<String, GamePriceInfo?> = emptyMap(),
     currencyRate: CurrencyRate = CurrencyRate(),
     steamOwnedKeys: Set<String> = emptySet(),
+    isSteamConnected: Boolean = false,
+    onRefreshRecommendations: () -> Unit = {},
+    onConnectSteam: () -> Unit = {},
     listState: LazyListState = rememberLazyListState()
 ) {
     PullToRefreshBox(
@@ -164,7 +178,7 @@ fun HomeScreen(
                     }
                 }
 
-                // Promotional Epic Games Store Free Games This Week section (right above Trending Now)
+                // Promotional Epic Games Store Free Games This Week section
                 if (state.epicFreeGames.isNotEmpty()) {
                     item {
                         EpicFreeGamesSection(
@@ -173,6 +187,30 @@ fun HomeScreen(
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
+                }
+
+                // On-device personalized recommendations section (always visible, right above Trending Now)
+                item {
+                    RecommendedForYouSection(
+                        items = state.recommendedGames,
+                        subtitle = state.recommendedSubtitle,
+                        hasSignals = state.hasRecommendationSignals,
+                        isLoading = state.isLoadingRecommendations,
+                        isSteamConnected = isSteamConnected,
+                        favoriteIds = favoriteIds,
+                        categorizedIds = categorizedIds,
+                        isWideScreen = isWideScreen,
+                        priceMap = priceMap,
+                        currencyRate = currencyRate,
+                        steamOwnedKeys = steamOwnedKeys,
+                        onRefresh = onRefreshRecommendations,
+                        onExplore = onOpenSearch,
+                        onConnectSteam = onConnectSteam,
+                        onGameClick = onGameClick,
+                        onToggleFavorite = onToggleFavorite,
+                        onOpenLists = onOpenLists,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
                 }
 
                 item {
@@ -428,6 +466,228 @@ private fun SpotlightHero(
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White.copy(alpha = 0.78f)
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecommendedForYouSection(
+    items: List<RecommendedGame>,
+    subtitle: String,
+    hasSignals: Boolean,
+    isLoading: Boolean,
+    isSteamConnected: Boolean,
+    favoriteIds: Set<Long>,
+    categorizedIds: Set<Long>,
+    isWideScreen: Boolean,
+    priceMap: Map<String, GamePriceInfo?>,
+    currencyRate: CurrencyRate,
+    steamOwnedKeys: Set<String>,
+    onRefresh: () -> Unit,
+    onExplore: () -> Unit,
+    onConnectSteam: () -> Unit,
+    onGameClick: (GameSummary) -> Unit,
+    onToggleFavorite: (GameSummary) -> Unit,
+    onOpenLists: (GameSummary) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dark = isAmoledDark()
+    val cardWidth = if (isWideScreen) 182.dp else 156.dp
+    val sectionShape = RoundedCornerShape(24.dp)
+
+    // Distinct indigo -> plum/magenta -> slate gradient (contrasts cleanly with Epic's emerald-sky-violet card)
+    val gradientBrush = if (dark) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF1E1B4B),
+                Color(0xFF3B154A),
+                Color(0xFF172038)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFFF3E8FF),
+                Color(0xFFFCE7F3),
+                Color(0xFFE0E7FF)
+            )
+        )
+    }
+    val borderColor = if (dark) Color(0xFFE879F9).copy(alpha = 0.42f) else Color(0xFFC026D3).copy(alpha = 0.36f)
+    val accentColor = if (dark) Color(0xFFF0ABFC) else Color(0xFFA21CAF)
+    val titleColor = if (dark) Color.White else Color(0xFF0F172A)
+    val subColor = if (dark) Color(0xFFE2E8F0).copy(alpha = 0.85f) else Color(0xFF334155)
+    val reasonBg = if (dark) Color(0xFF0F172A).copy(alpha = 0.65f) else Color.White.copy(alpha = 0.78f)
+    val reasonColor = if (dark) Color(0xFFF5D0FE) else Color(0xFF86198F)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(sectionShape)
+            .background(gradientBrush)
+            .border(1.2.dp, borderColor, sectionShape)
+            .padding(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Recommended For You",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = titleColor
+                    )
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = subColor
+                )
+            }
+            if (isLoading) {
+                CircularProgressIndicator(
+                    color = accentColor,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(20.dp)
+                )
+            } else if (hasSignals) {
+                IconButton(onClick = onRefresh) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh recommendations",
+                        tint = accentColor
+                    )
+                }
+            }
+        }
+
+        if (items.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(items, key = { "rec_${it.game.id}" }) { rec ->
+                    val game = rec.game
+                    val priceInfo = priceMap[game.title.lowercase(Locale.US)]
+                    val priceLabel = priceInfo?.cardPriceLabel(currencyRate)
+                    val isDiscounted = (priceInfo?.bestSavingsPercent ?: 0) > 0 || priceInfo?.isFreeToPlay == true
+                    val ownedOnSteam = steamOwnedKeys.contains(normalizeGameTitleKey(game.title))
+                    Column(
+                        modifier = Modifier.width(cardWidth),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        GameCard(
+                            game = game,
+                            isFavorite = favoriteIds.contains(game.id),
+                            isCategorized = categorizedIds.contains(game.id),
+                            onClick = { onGameClick(game) },
+                            onToggleFavorite = { onToggleFavorite(game) },
+                            onOpenLists = { onOpenLists(game) },
+                            priceLabel = priceLabel,
+                            isDiscounted = isDiscounted,
+                            isOwnedOnSteam = ownedOnSteam,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = reasonBg,
+                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.55f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = rec.reason,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = reasonColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (!isLoading) {
+            // Always visible empty state explaining how recommendations are generated
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (dark) Color(0xFF0F172A).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.78f),
+                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = if (hasSignals) {
+                            "Still gathering matches from your activity. Try refreshing or favoriting a few more titles."
+                        } else {
+                            "Recommendations will be provided here based on your Steam library and the games you save or mark as favorite. Start by exploring games or connecting your Steam account."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = titleColor
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Button(
+                            onClick = onExplore,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (dark) Color(0xFFC026D3) else Color(0xFF9333EA),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = "Explore Games",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        if (!isSteamConnected) {
+                            OutlinedButton(
+                                onClick = onConnectSteam,
+                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.7f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = accentColor),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "Connect Steam",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

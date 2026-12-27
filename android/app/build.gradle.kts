@@ -24,7 +24,7 @@ fun localOrEnv(key: String): String =
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
 
-val appVersionName = "1.0.0"
+val appVersionName = "1.1.1"
 
 base {
     archivesName.set("GameVault-v$appVersionName")
@@ -38,7 +38,7 @@ android {
         applicationId = "com.gamevault"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = 3
         versionName = appVersionName
     }
 

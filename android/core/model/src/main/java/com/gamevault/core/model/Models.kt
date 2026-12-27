@@ -77,6 +77,12 @@ data class DiscoverFeed(
     val isFromCache: Boolean = false
 )
 
+data class RecommendedGame(
+    val game: GameSummary,
+    val score: Double,
+    val reason: String
+)
+
 data class FilterOption(
     val id: Long,
     val name: String,
