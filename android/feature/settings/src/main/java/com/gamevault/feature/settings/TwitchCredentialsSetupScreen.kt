@@ -85,6 +85,69 @@ fun TwitchCredentialsSetupScreen(
     var openConsoleSecondsLeft by remember { mutableIntStateOf(7) }
     var secondsLeft by remember { mutableIntStateOf(10) }
 
+    val twitchInstructions = remember {
+        listOf(
+            boldStep(
+                "Sign in to Twitch & turn " to false,
+                "ON Two-Factor Authentication (2FA)" to true,
+                " in Security Settings (required by Twitch for developer apps)." to false
+            ),
+            boldStep(
+                "Tap " to false,
+                "\"Open Twitch Developer Console (In-App)\"" to true,
+                " below once the " to false,
+                "7-second timer" to true,
+                " ends, open " to false,
+                "Applications" to true,
+                " (compass icon on the left rail if redirected), and click " to false,
+                "\"Register Your Application\"" to true,
+                "." to false
+            ),
+            boldStep(
+                "Fill in Name — must be " to false,
+                "GLOBALLY UNIQUE" to true,
+                " across all of Twitch (e.g. GameVault-YourName-2026), OAuth Redirect URL: " to false,
+                "https://localhost" to true,
+                ", Category: " to false,
+                "Application Integration" to true,
+                " → click " to false,
+                "Create" to true,
+                "." to false
+            ),
+            boldStep(
+                "Tap " to false,
+                "Manage" to true,
+                " next to your app. Long-press & " to false,
+                "Copy your Client ID" to true,
+                ", then tap " to false,
+                "\"Use → Client ID\"" to true,
+                " in the browser's bottom bar (fills masked & clears clipboard)." to false
+            ),
+            boldStep(
+                "Click " to false,
+                "New Secret" to true,
+                ", " to false,
+                "Copy the Client Secret right away" to true,
+                " (" to false,
+                "shown only once!" to true,
+                "), then tap " to false,
+                "\"Use → Secret\"" to true,
+                " at the bottom (fills masked, clears clipboard & auto-closes the browser)." to false
+            ),
+            boldStep(
+                "Once back here, tap " to false,
+                "\"Encrypt & Save Credentials\"" to true,
+                " after the " to false,
+                "10-second timer" to true,
+                " finishes. Tip: if a table looks cramped on a phone, tap the " to false,
+                "Desktop/Mobile icon" to true,
+                " in the browser's top bar. If copied externally, use the " to false,
+                "Paste icons" to true,
+                " inside each box." to false
+            )
+        )
+    }
+
     LaunchedEffect(Unit) {
         while (openConsoleSecondsLeft > 0) {
             delay(1000L)
@@ -286,82 +349,9 @@ fun TwitchCredentialsSetupScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = warnColor
                         )
-                        StepRow(
-                            "1",
-                            boldStep(
-                                "Sign in to Twitch & turn " to false,
-                                "ON Two-Factor Authentication (2FA)" to true,
-                                " in Security Settings (required by Twitch for developer apps)." to false
-                            )
-                        )
-                        StepRow(
-                            "2",
-                            boldStep(
-                                "Tap " to false,
-                                "\"Open Twitch Developer Console (In-App)\"" to true,
-                                " below once the " to false,
-                                "7-second timer" to true,
-                                " ends, open " to false,
-                                "Applications" to true,
-                                " (compass icon on the left rail if redirected), and click " to false,
-                                "\"Register Your Application\"" to true,
-                                "." to false
-                            )
-                        )
-                        StepRow(
-                            "3",
-                            boldStep(
-                                "Fill in Name — must be " to false,
-                                "GLOBALLY UNIQUE" to true,
-                                " across all of Twitch (e.g. GameVault-YourName-2026), OAuth Redirect URL: " to false,
-                                "https://localhost" to true,
-                                ", Category: " to false,
-                                "Application Integration" to true,
-                                " → click " to false,
-                                "Create" to true,
-                                "." to false
-                            )
-                        )
-                        StepRow(
-                            "4",
-                            boldStep(
-                                "Tap " to false,
-                                "Manage" to true,
-                                " next to your app. Long-press & " to false,
-                                "Copy your Client ID" to true,
-                                ", then tap " to false,
-                                "\"Use → Client ID\"" to true,
-                                " in the browser's bottom bar (fills masked & clears clipboard)." to false
-                            )
-                        )
-                        StepRow(
-                            "5",
-                            boldStep(
-                                "Click " to false,
-                                "New Secret" to true,
-                                ", " to false,
-                                "Copy the Client Secret right away" to true,
-                                " (" to false,
-                                "shown only once!" to true,
-                                "), then tap " to false,
-                                "\"Use → Secret\"" to true,
-                                " at the bottom (fills masked, clears clipboard & auto-closes the browser)." to false
-                            )
-                        )
-                        StepRow(
-                            "6",
-                            boldStep(
-                                "Once back here, tap " to false,
-                                "\"Encrypt & Save Credentials\"" to true,
-                                " after the " to false,
-                                "10-second timer" to true,
-                                " finishes. Tip: if a table looks cramped on a phone, tap the " to false,
-                                "Desktop/Mobile icon" to true,
-                                " in the browser's top bar. If copied externally, use the " to false,
-                                "Paste icons" to true,
-                                " inside each box." to false
-                            )
-                        )
+                        twitchInstructions.forEachIndexed { index, stepText ->
+                            StepRow("${index + 1}", stepText)
+                        }
 
                         Spacer(Modifier.height(2.dp))
                         if (openConsoleSecondsLeft > 0) {
@@ -630,6 +620,8 @@ fun TwitchCredentialsSetupScreen(
         IsolatedWebBrowserDialog(
             title = "Twitch Developer Console",
             initialUrl = "https://dev.twitch.tv/console/apps",
+            instructionsTitle = "Twitch Key Steps",
+            instructions = twitchInstructions,
             clipboardActions = listOf(
                 ClipboardCaptureAction(
                     label = "Use → Client ID",

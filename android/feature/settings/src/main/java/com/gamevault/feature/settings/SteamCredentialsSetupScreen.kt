@@ -86,6 +86,66 @@ fun SteamCredentialsSetupScreen(
     var openSteamSecondsLeft by remember { mutableIntStateOf(7) }
     var secondsLeft by remember { mutableIntStateOf(10) }
 
+    val steamInstructions = remember {
+        listOf(
+            steamBoldStep(
+                "Tap " to false,
+                "\"Open Steam API Key Page (In-App)\"" to true,
+                " below once the " to false,
+                "7-second timer" to true,
+                " ends, and " to false,
+                "sign in to Steam" to true,
+                " (approve " to false,
+                "Steam Guard" to true,
+                " if prompted)." to false
+            ),
+            steamBoldStep(
+                "In " to false,
+                "Domain Name" to true,
+                ", enter any label (e.g. " to false,
+                "gamevault.local" to true,
+                "), accept the terms, and click " to false,
+                "Register" to true,
+                "." to false
+            ),
+            steamBoldStep(
+                "Long-press & " to false,
+                "Copy your 32-character Steam Web API Key" to true,
+                ", then tap " to false,
+                "\"Use → API Key\"" to true,
+                " in the browser's bottom bar (fills masked & clears clipboard)." to false
+            ),
+            steamBoldStep(
+                "Tap " to false,
+                "\"My Profile URL\"" to true,
+                " in the browser's top bar (stays signed in). Once your profile loads, tap " to false,
+                "\"Use This Profile URL\"" to true,
+                " — or copy your " to false,
+                "17-digit SteamID64 / profile link" to true,
+                " and tap " to false,
+                "\"Use → ID / URL\"" to true,
+                ". The browser " to false,
+                "auto-closes" to true,
+                " when both are set." to false
+            ),
+            steamBoldStep(
+                "In Steam → " to false,
+                "Edit Profile → Privacy Settings" to true,
+                ", set " to false,
+                "\"My profile\"" to true,
+                " and " to false,
+                "\"Game details\"" to true,
+                " to " to false,
+                "Public" to true,
+                ", then tap " to false,
+                "\"Encrypt & Connect Steam\"" to true,
+                ". Tip: if copied externally, use the " to false,
+                "Paste icons" to true,
+                " inside each box." to false
+            )
+        )
+    }
+
     LaunchedEffect(Unit) {
         while (openSteamSecondsLeft > 0) {
             delay(1000L)
@@ -283,76 +343,9 @@ fun SteamCredentialsSetupScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = warnColor
                         )
-                        SteamStepRow(
-                            "1",
-                            steamBoldStep(
-                                "Tap " to false,
-                                "\"Open Steam API Key Page (In-App)\"" to true,
-                                " below once the " to false,
-                                "7-second timer" to true,
-                                " ends, and " to false,
-                                "sign in to Steam" to true,
-                                " (approve " to false,
-                                "Steam Guard" to true,
-                                " if prompted)." to false
-                            )
-                        )
-                        SteamStepRow(
-                            "2",
-                            steamBoldStep(
-                                "In " to false,
-                                "Domain Name" to true,
-                                ", enter any label (e.g. " to false,
-                                "gamevault.local" to true,
-                                "), accept the terms, and click " to false,
-                                "Register" to true,
-                                "." to false
-                            )
-                        )
-                        SteamStepRow(
-                            "3",
-                            steamBoldStep(
-                                "Long-press & " to false,
-                                "Copy your 32-character Steam Web API Key" to true,
-                                ", then tap " to false,
-                                "\"Use → API Key\"" to true,
-                                " in the browser's bottom bar (fills masked & clears clipboard)." to false
-                            )
-                        )
-                        SteamStepRow(
-                            "4",
-                            steamBoldStep(
-                                "Tap " to false,
-                                "\"My Profile URL\"" to true,
-                                " in the browser's top bar (stays signed in). Once your profile loads, tap " to false,
-                                "\"Use This Profile URL\"" to true,
-                                " — or copy your " to false,
-                                "17-digit SteamID64 / profile link" to true,
-                                " and tap " to false,
-                                "\"Use → ID / URL\"" to true,
-                                ". The browser " to false,
-                                "auto-closes" to true,
-                                " when both are set." to false
-                            )
-                        )
-                        SteamStepRow(
-                            "5",
-                            steamBoldStep(
-                                "In Steam → " to false,
-                                "Edit Profile → Privacy Settings" to true,
-                                ", set " to false,
-                                "\"My profile\"" to true,
-                                " and " to false,
-                                "\"Game details\"" to true,
-                                " to " to false,
-                                "Public" to true,
-                                ", then tap " to false,
-                                "\"Encrypt & Connect Steam\"" to true,
-                                ". Tip: if copied externally, use the " to false,
-                                "Paste icons" to true,
-                                " inside each box." to false
-                            )
-                        )
+                        steamInstructions.forEachIndexed { index, stepText ->
+                            SteamStepRow("${index + 1}", stepText)
+                        }
 
                         Spacer(Modifier.height(2.dp))
                         if (openSteamSecondsLeft > 0) {
@@ -607,6 +600,8 @@ fun SteamCredentialsSetupScreen(
         IsolatedWebBrowserDialog(
             title = "Steam Setup Browser",
             initialUrl = "https://steamcommunity.com/dev/apikey",
+            instructionsTitle = "Steam Setup Steps",
+            instructions = steamInstructions,
             quickLinks = listOf(
                 BrowserQuickLink(
                     label = "API Key Page",

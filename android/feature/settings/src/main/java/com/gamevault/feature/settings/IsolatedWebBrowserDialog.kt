@@ -18,8 +18,16 @@ import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,22 +36,30 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +69,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -62,15 +79,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.gamevault.core.ui.components.statusSuccessColor
+import com.gamevault.core.ui.components.statusWarningColor
 
 /**
  * Explicit user-triggered clipboard capture button rendered outside the isolated WebView.
@@ -430,6 +455,8 @@ private fun syncTwitchConsoleMobileCss(webView: WebView?, url: String?, desktopM
 internal fun IsolatedWebBrowserDialog(
     title: String,
     initialUrl: String,
+    instructionsTitle: String = "Steps to Follow",
+    instructions: List<AnnotatedString> = emptyList(),
     quickLinks: List<BrowserQuickLink> = emptyList(),
     urlCaptureAction: UrlCaptureAction? = null,
     clipboardActions: List<ClipboardCaptureAction> = emptyList(),
@@ -443,6 +470,8 @@ internal fun IsolatedWebBrowserDialog(
         configuration.smallestScreenWidthDp >= 600
     }
     var desktopMode by remember { mutableStateOf(defaultDesktopMode) }
+    var showInstructions by remember { mutableStateOf(false) }
+    var showInstructionHint by remember(instructions.isNotEmpty()) { mutableStateOf(instructions.isNotEmpty()) }
     var mobileUserAgent by remember { mutableStateOf<String?>(null) }
     var desktopUserAgent by remember { mutableStateOf<String?>(null) }
     var currentUrl by remember { mutableStateOf(initialUrl) }
@@ -499,13 +528,20 @@ internal fun IsolatedWebBrowserDialog(
     }
 
     Dialog(
-        onDismissRequest = closeAndWipe,
+        onDismissRequest = {
+            if (showInstructions) {
+                showInstructions = false
+            } else {
+                closeAndWipe()
+            }
+        },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnBackPress = true,
             dismissOnClickOutside = false
         )
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -520,7 +556,10 @@ internal fun IsolatedWebBrowserDialog(
                     .padding(horizontal = 4.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = closeAndWipe) {
+                IconButton(
+                    onClick = closeAndWipe,
+                    modifier = Modifier.size(40.dp)
+                ) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close browser")
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -551,24 +590,30 @@ internal fun IsolatedWebBrowserDialog(
                         )
                     }
                 }
-                IconButton(onClick = {
-                    val next = !desktopMode
-                    desktopMode = next
-                    errorMessage = null
-                    webViewRef?.let { wv ->
-                        applyViewportMode(wv, next)
-                        wv.reload()
-                    }
-                }) {
+                IconButton(
+                    onClick = {
+                        val next = !desktopMode
+                        desktopMode = next
+                        errorMessage = null
+                        webViewRef?.let { wv ->
+                            applyViewportMode(wv, next)
+                            wv.reload()
+                        }
+                    },
+                    modifier = Modifier.size(40.dp)
+                ) {
                     Icon(
                         imageVector = if (desktopMode) Icons.Rounded.Smartphone else Icons.Rounded.DesktopWindows,
                         contentDescription = if (desktopMode) "Switch to mobile view" else "Switch to desktop view"
                     )
                 }
-                IconButton(onClick = {
-                    errorMessage = null
-                    webViewRef?.reload()
-                }) {
+                IconButton(
+                    onClick = {
+                        errorMessage = null
+                        webViewRef?.reload()
+                    },
+                    modifier = Modifier.size(40.dp)
+                ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Reload")
                 }
                 IconButton(
@@ -580,7 +625,8 @@ internal fun IsolatedWebBrowserDialog(
                             )
                             context.startActivity(chooser)
                         }
-                    }
+                    },
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Open externally")
                 }
@@ -685,6 +731,64 @@ internal fun IsolatedWebBrowserDialog(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
+            }
+
+            if (instructions.isNotEmpty()) {
+                val warnColor = statusWarningColor()
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(0.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Surface(
+                        onClick = {
+                            showInstructionHint = false
+                            showInstructions = true
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = warnColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.2.dp, warnColor.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = warnColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Instruction",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Tap anytime to view steps",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = "Open instructions",
+                                tint = warnColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             Box(
@@ -795,6 +899,72 @@ internal fun IsolatedWebBrowserDialog(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
+
+                // Hovering callout note pointing straight up to the Instruction card
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showInstructionHint && instructions.isNotEmpty() && !showInstructions,
+                    enter = fadeIn() + scaleIn(initialScale = 0.94f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.94f),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                ) {
+                    val pointerColor = MaterialTheme.colorScheme.primary
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Canvas(modifier = Modifier.size(width = 20.dp, height = 10.dp)) {
+                            val path = Path().apply {
+                                moveTo(size.width / 2f, 0f)
+                                lineTo(size.width, size.height)
+                                lineTo(0f, size.height)
+                                close()
+                            }
+                            drawPath(path = path, color = pointerColor)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = pointerColor,
+                            shadowElevation = 10.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = buildAnnotatedString {
+                                        append("Tap the ")
+                                        withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold)) {
+                                            append("Instruction")
+                                        }
+                                        append(" button above anytime to check the steps without leaving this page.")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { showInstructionHint = false },
+                                    colors = ButtonDefaults.textButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "GOT IT",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (clipboardActions.isNotEmpty()) {
@@ -927,6 +1097,129 @@ internal fun IsolatedWebBrowserDialog(
                     }
                 }
             }
+        }
+
+        // In-dialog instructions overlay (keeps the logged-in WebView untouched underneath)
+        AnimatedVisibility(
+            visible = showInstructions && instructions.isNotEmpty(),
+            enter = fadeIn() + scaleIn(initialScale = 0.96f),
+            exit = fadeOut() + scaleOut(targetScale = 0.96f)
+        ) {
+            val warnColor = statusWarningColor()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.58f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { showInstructions = false }
+                    )
+                    .padding(horizontal = 18.dp, vertical = 28.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    tonalElevation = 8.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = warnColor.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, warnColor.copy(alpha = 0.65f))
+                            ) {
+                                Text(
+                                    text = "IMPORTANT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = warnColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Text(
+                                text = instructionsTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { showInstructions = false },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Close instructions")
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            instructions.forEachIndexed { index, stepText ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "${index + 1}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                    Text(
+                                        text = stepText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = { showInstructions = false },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Got it, back to page",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
         }
     }
 }
